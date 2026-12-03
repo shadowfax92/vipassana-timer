@@ -1,5 +1,5 @@
 import { audioCatalog } from '../audioCatalog'
-import { resolveSessionSteps } from '../phases/registry'
+import { CUSTOM_FLOW, FULL_SITTING_FLOW, resolveSessionSteps } from '../phases/registry'
 import type { SessionStep, SessionMode, Metadata } from '../types'
 import type { Preferences } from './preferences'
 
@@ -26,7 +26,8 @@ export type PlanResult = { ok: true; plan: SessionPlan } | { ok: false; message:
  * in full; buffering and Skip retain the player's existing timing behavior.
  */
 export function buildSessionPlan(settings: Preferences): PlanResult {
-  const steps = resolveSessionSteps({ ...settings, meditationMinutes: 0 }, metadata)
+  const flow = settings.mode === 'guided' ? FULL_SITTING_FLOW : CUSTOM_FLOW
+  const steps = resolveSessionSteps(flow, { ...settings, meditationMinutes: 0 }, metadata)
   const measured: PlannedStep[] = []
   for (const step of steps) {
     const durationSeconds = step.type === 'timer' ? 0

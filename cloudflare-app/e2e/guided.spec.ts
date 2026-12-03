@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 const NO_TIME_LIMIT = 'The full recording plays without a time limit.'
+const ESTIMATE = 'The finish time is an estimate.'
 
 const entries = [
   {
@@ -10,7 +11,7 @@ const entries = [
     parts: ['Opening gong', 'Settling on the breath', 'Body scan 1 of 3', 'Silent practice', 'Body scan 2 of 3',
       'Silent practice', 'Body scan 3 of 3', 'Silent practice', 'Closing chant'],
     times: ['01:01', '02:00', '10:00', '08:00', '10:00', '08:00', '10:00', '09:27', '01:32'],
-    total: '60:00', start: '60 min', startWithoutGong: '59 min', noTimeLimit: false,
+    total: '60:00', start: '60 min', startWithoutGong: '59 min', noTimeLimit: false, detailsNote: ESTIMATE,
     afterGong: { label: 'Settling on the breath', path: '/audio/body-scan/settle.mp3', seconds: 120 },
   },
   {
@@ -19,7 +20,7 @@ const entries = [
     parts: ['Opening gong', 'Settling on the breath', 'Body scan 1 of 2', 'Silent practice', 'Body scan 2 of 2',
       'Silent practice', 'Closing chant'],
     times: ['01:01', '02:00', '15:00', '12:00', '15:00', '13:27', '01:32'],
-    total: '60:00', start: '60 min', startWithoutGong: '59 min', noTimeLimit: false,
+    total: '60:00', start: '60 min', startWithoutGong: '59 min', noTimeLimit: false, detailsNote: ESTIMATE,
     afterGong: { label: 'Settling on the breath', path: '/audio/body-scan/settle.mp3', seconds: 120 },
   },
   {
@@ -28,6 +29,7 @@ const entries = [
     parts: ['Opening gong', 'Guided sitting'],
     times: ['01:01', '56:59'],
     total: '58:00', start: '58 min', startWithoutGong: '57 min', noTimeLimit: true,
+    detailsNote: `${ESTIMATE} Your full recording will play.`,
     afterGong: { label: 'Guided sitting', path: '/audio/guided/vipassana-iphone-sitting.mp3', seconds: 3419 },
   },
 ]
@@ -62,6 +64,7 @@ for (const entry of entries) {
     await expect(page.locator('.session-details dt')).toHaveText(entry.parts)
     await expect(page.locator('.session-details dd')).toHaveText(entry.times)
     await expect(page.locator('.details-total')).toContainText(entry.total)
+    await expect(page.getByRole('dialog').locator('p.supporting')).toHaveText(entry.detailsNote)
     await page.getByRole('button', { name: 'Done', exact: true }).click()
     await page.reload()
     await expect(session.locator('option:checked')).toHaveText(entry.name)

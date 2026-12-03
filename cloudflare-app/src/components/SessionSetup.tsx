@@ -162,7 +162,7 @@ export function SessionSetup(props: SetupProps) {
     {panel === 'details' && plan && <Dialog title={isCustom ? 'Your ' + settings.totalMinutes + ' minutes' : 'Your guided sitting'} onClose={() => setPanel(null)}>
       <dl className="session-details">{plan.steps.map((step, index) => <div key={step.id}><dt>{step.type === 'timer' ? 'Silent practice' : step.label}</dt><dd>{formatCountdown(displayedDurations[index])}</dd></div>)}</dl>
       <div className="details-total"><span>Total duration</span><span>{formatCountdown(plan.totalSeconds)}</span></div>
-      <p className="supporting">{isCustom ? 'All audio fits inside this duration. Playing more audio leaves less silent practice.' : 'The finish time is an estimate. Your full recording will play.'}</p>
+      <p className="supporting">{isCustom ? 'All audio fits inside this duration. Playing more audio leaves less silent practice.' : guided.detailsNote}</p>
       <button className="primary-button" onClick={() => setPanel(null)}>Done</button>
     </Dialog>}
   </main>

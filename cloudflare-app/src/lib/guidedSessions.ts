@@ -13,8 +13,11 @@ export interface GuidedSession {
   name: string
   summary: string
   note?: string
+  detailsNote: string
   flow: readonly FlowStep[]
 }
+
+const FINISH_IS_ESTIMATE = 'The finish time is an estimate.'
 
 const HOUR_SECONDS = 3600
 const SKIPPED_GONG_SECONDS = 60
@@ -43,7 +46,7 @@ export function bodyScanSession({ id, name, summary, settle, scanFirst, scanAgai
   const lastSilence = ({ enableGong }: SessionConfig) =>
     HOUR_SECONDS - (enableGong ? audioCatalog.gong.durationSeconds : SKIPPED_GONG_SECONDS) - partsSeconds
   return {
-    id, name, summary,
+    id, name, summary, detailsNote: FINISH_IS_ESTIMATE,
     flow: [
       openingGong,
       recordingStep('settle', 'Settling on the breath', settle),
@@ -62,6 +65,7 @@ function originalSitting(recording: Recording): GuidedSession {
     name: `Vipassana · original sitting · ${formatDuration(recording.durationSeconds)}`,
     summary: 'One continuous recording of the sitting.',
     note: 'The full recording plays without a time limit.',
+    detailsNote: `${FINISH_IS_ESTIMATE} Your full recording will play.`,
     flow: [openingGong, recordingStep('sitting', 'Guided sitting', recording)],
   }
 }

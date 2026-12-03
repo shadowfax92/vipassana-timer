@@ -1,7 +1,10 @@
 import { audioCatalog } from '../audioCatalog'
-import { resolveSessionSteps } from '../phases/registry'
+import { CUSTOM_FLOW, resolveSessionSteps } from '../phases/registry'
 import type { SessionStep, SessionMode, Metadata } from '../types'
+import { GUIDED_SESSIONS, selectedGuidedSession } from './guidedSessions'
+import type { GuidedSession } from './guidedSessions'
 import type { Preferences } from './preferences'
+import { roundToMicroseconds } from './time'
 
 // The setup only offers fixed recordings. Legacy random chanting needs a
 // metadata catalogue, but none of those paths can be selected by Preferences.
@@ -25,21 +28,26 @@ export type PlanResult = { ok: true; plan: SessionPlan } | { ok: false; message:
  * input. The phase registry still owns ordering, sources and fades. Audio plays
  * in full; buffering and Skip retain the player's existing timing behavior.
  */
-export function buildSessionPlan(settings: Preferences): PlanResult {
-  const steps = resolveSessionSteps({ ...settings, meditationMinutes: 0 }, metadata)
+export function buildSessionPlan(settings: Preferences, sessions: readonly GuidedSession[] = GUIDED_SESSIONS): PlanResult {
+  const guided = settings.mode === 'guided'
+  const flow = guided ? selectedGuidedSession(settings, sessions).flow : CUSTOM_FLOW
+  const steps = resolveSessionSteps(flow, { ...settings, meditationMinutes: 0 }, metadata)
   const measured: PlannedStep[] = []
   for (const step of steps) {
-    const durationSeconds = step.type === 'timer' ? 0
-      : Object.values(audioCatalog).find(audio => audio.audioSrc === step.audioSrc)?.durationSeconds
+    const durationSeconds = step.durationSeconds
+      ?? Object.values(audioCatalog).find(audio => audio.audioSrc === step.audioSrc)?.durationSeconds
     if (durationSeconds === undefined) {
       return { ok: false, message: 'The recording duration is unavailable. Please reload and try again.' }
     }
     measured.push({ ...step, durationSeconds })
   }
-  const audioSeconds = sumDuration(measured)
-  if (settings.mode === 'guided') {
-    return { ok: true, plan: { mode: 'guided', steps: measured, totalSeconds: audioSeconds } }
+  if (guided) {
+    if (measured.some(step => step.durationSeconds <= 0)) {
+      return { ok: false, message: 'These recordings are longer than this session. Choose another session.' }
+    }
+    return { ok: true, plan: { mode: 'guided', steps: measured, totalSeconds: roundToMicroseconds(sumDuration(measured)) } }
   }
+  const audioSeconds = sumDuration(measured)
   if (!Number.isInteger(settings.totalMinutes) || settings.totalMinutes < MIN_MINUTES || settings.totalMinutes > MAX_MINUTES) {
     return { ok: false, message: 'Choose a whole number from 1 to 180 minutes.' }
   }

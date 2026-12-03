@@ -5,33 +5,24 @@ import { meditationPhase } from './meditation'
 import { mettaPhase } from './metta'
 import { outroChantingPhase } from './outro-chanting'
 import { outroPhase } from './outro'
-import { guidedPhase } from './guided'
 import type { PhaseDefinition } from './types'
 import type { SessionConfig, SessionStep, Metadata } from '../types'
 
-const PHASE_REGISTRY: Record<string, PhaseDefinition> = {
-  gong: gongPhase,
-  intro: introPhase,
-  instructions: instructionsPhase,
-  meditation: meditationPhase,
-  metta: mettaPhase,
-  outro_chanting: outroChantingPhase,
-  outro: outroPhase,
-  guided: guidedPhase,
-}
+export type FlowStep = PhaseDefinition & { id: string }
 
-const CUSTOM_FLOW = ['gong', 'intro', 'instructions', 'meditation', 'outro_chanting', 'metta', 'outro'] as const
-const GUIDED_FLOW = ['gong', 'guided'] as const
+export const CUSTOM_FLOW: readonly FlowStep[] = [
+  { ...gongPhase, id: 'gong' },
+  { ...introPhase, id: 'intro' },
+  { ...instructionsPhase, id: 'instructions' },
+  { ...meditationPhase, id: 'meditation' },
+  { ...outroChantingPhase, id: 'outro_chanting' },
+  { ...mettaPhase, id: 'metta' },
+  { ...outroPhase, id: 'outro' },
+]
 
-export function resolveSessionSteps(config: SessionConfig, metadata: Metadata): SessionStep[] {
-  const flow = config.mode === 'guided' ? GUIDED_FLOW : CUSTOM_FLOW
-
+export function resolveSessionSteps(flow: readonly FlowStep[], config: SessionConfig, metadata: Metadata): SessionStep[] {
   return flow
-    .map(id => {
-      const { resolve, ...definition } = PHASE_REGISTRY[id]
-      const resolved = resolve(config, metadata)
-      return { id, ...definition, ...resolved }
-    })
+    .map(({ resolve, ...definition }) => ({ ...definition, ...resolve(config, metadata) }))
     .filter(step => step.enabled)
     .map((step, index, steps) => {
       const { fadeInAudioSrc, ...resolvedStep } = step

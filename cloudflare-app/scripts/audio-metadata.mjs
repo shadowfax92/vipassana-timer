@@ -14,8 +14,15 @@ const files = {
   metta: 'metta.mp3', closing: 'outro.mp3',
   mettaFadeIn: 'metta-fade-in.mp3', closingFadeIn: 'outro-fade-in.mp3',
   guidedShort: 'guided/short.mp3', guidedLong: 'guided/long.mp3',
+  bodyScanSettle: 'body-scan/settle.mp3',
+  bodyScanFirst10: 'body-scan/scan-first-10min.mp3', bodyScanAgain10: 'body-scan/scan-again-10min.mp3',
+  bodyScanFirst15: 'body-scan/scan-first-15min.mp3', bodyScanAgain15: 'body-scan/scan-again-15min.mp3',
+  originalSitting: 'guided/vipassana-iphone-sitting.mp3',
 }
-const catalog = Object.fromEntries(Object.entries(files).map(([key, file]) => {
+const downloadOnly = {
+  threeBodyScans60: 'guided/vipassana-60min-3-body-scans-nogong.mp3', twoSlowBodyScans60: 'guided/vipassana-60min-2-slow-body-scans-nogong.mp3',
+}
+const catalog = Object.fromEntries(Object.entries({ ...files, ...downloadOnly }).map(([key, file]) => {
   const path = fileURLToPath(new URL('../public/audio/' + file, import.meta.url))
   const result = JSON.parse(execFileSync('ffprobe', [
     '-v', 'error', '-show_entries', 'format=duration', '-of', 'json', path,

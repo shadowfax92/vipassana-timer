@@ -54,5 +54,45 @@ export const audioCatalog = {
     "audioSrc": "/audio/guided/long.mp3",
     "durationSeconds": 3872.693696,
     "sha256": "6966799e208b816d3c63163b638709e012fef534bc74b63b944774adec9d1aa5"
+  },
+  "bodyScanSettle": {
+    "audioSrc": "/audio/body-scan/settle.mp3",
+    "durationSeconds": 120,
+    "sha256": "54be9056ff5ffa82b21aae07877ebf68b41ea33c2339a8f54b053da2e47ebf2d"
+  },
+  "bodyScanFirst10": {
+    "audioSrc": "/audio/body-scan/scan-first-10min.mp3",
+    "durationSeconds": 600,
+    "sha256": "788b49674f7495a79a038242b3a8663b4745a86027b13375188565bddb067620"
+  },
+  "bodyScanAgain10": {
+    "audioSrc": "/audio/body-scan/scan-again-10min.mp3",
+    "durationSeconds": 600,
+    "sha256": "d620cccf09275be328074dfdf4f4adee6b04cbd7e2944f04362065b32978a9c9"
+  },
+  "bodyScanFirst15": {
+    "audioSrc": "/audio/body-scan/scan-first-15min.mp3",
+    "durationSeconds": 900,
+    "sha256": "90689631bcee3d2c7bb3c479496f6b6dc6150742f5ba7508d3ac400f239a6429"
+  },
+  "bodyScanAgain15": {
+    "audioSrc": "/audio/body-scan/scan-again-15min.mp3",
+    "durationSeconds": 900,
+    "sha256": "f6bf7541b1bf4b72141cd7823a3bed5060fc50d707fb97410dfc7c38524203d5"
+  },
+  "originalSitting": {
+    "audioSrc": "/audio/guided/vipassana-iphone-sitting.mp3",
+    "durationSeconds": 3419.15,
+    "sha256": "b2b9b8b9f57eb8196f43bf26cfda01496c638cc18733e27e05161d4d90c617e0"
+  },
+  "threeBodyScans60": {
+    "audioSrc": "/audio/guided/vipassana-60min-3-body-scans-nogong.mp3",
+    "durationSeconds": 3600,
+    "sha256": "cfa07469c36708d74146a4e997c4ab7cd34f191af1ab8357a7ba93e9c140d391"
+  },
+  "twoSlowBodyScans60": {
+    "audioSrc": "/audio/guided/vipassana-60min-2-slow-body-scans-nogong.mp3",
+    "durationSeconds": 3600,
+    "sha256": "498c185ccccb15d14799aefb4b9a37dd6a3c46d6f9c60eacd891de2c38c86d9c"
   }
 } as const

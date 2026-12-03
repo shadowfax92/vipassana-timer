@@ -73,13 +73,6 @@ describe('setup duration accounting', () => {
     expect(buildSessionPlan(settings).ok).toBe(true)
     expect(buildSessionPlan({ ...settings, totalMinutes: 2 }).ok).toBe(false)
   })
-  it.each(['short', 'long'] as const)('keeps the complete guided %s recording', instructionType => {
-    const result = buildSessionPlan({ ...defaultPreferences(), mode: 'guided', instructionType, customInstructionType: 'anapana', totalMinutes: 1 })
-    if (!result.ok) throw new Error(result.message)
-    expect(result.plan.steps.map(step => step.id)).toEqual(['gong', 'guided'])
-    const audio = instructionType === 'short' ? audioCatalog.guidedShort : audioCatalog.guidedLong
-    expect(result.plan.totalSeconds).toBeCloseTo(audio.durationSeconds + audioCatalog.gong.durationSeconds)
-  })
   it('measures the exact shipped recordings', () => {
     for (const audio of Object.values(audioCatalog)) {
       const file = readFileSync(new URL('../public' + audio.audioSrc, import.meta.url))

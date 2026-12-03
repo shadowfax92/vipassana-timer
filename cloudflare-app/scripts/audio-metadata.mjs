@@ -17,6 +17,7 @@ const files = {
   bodyScanSettle: 'body-scan/settle.mp3',
   bodyScanFirst10: 'body-scan/scan-first-10min.mp3', bodyScanAgain10: 'body-scan/scan-again-10min.mp3',
   bodyScanFirst15: 'body-scan/scan-first-15min.mp3', bodyScanAgain15: 'body-scan/scan-again-15min.mp3',
+  originalSitting: 'guided/vipassana-iphone-sitting.mp3',
 }
 const downloadOnly = {
   threeBodyScans60: 'guided/vipassana-60min-3-body-scans-nogong.mp3', twoSlowBodyScans60: 'guided/vipassana-60min-2-slow-body-scans-nogong.mp3',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyScanSession, GUIDED_SESSIONS, originalSitting, selectedGuidedSession } from '../src/lib/guidedSessions'
+import { bodyScanSession, GUIDED_SESSIONS, selectedGuidedSession } from '../src/lib/guidedSessions'
 import type { GuidedSession, GuidedSessionId } from '../src/lib/guidedSessions'
 import { defaultPreferences } from '../src/lib/preferences'
 import { buildSessionPlan } from '../src/lib/sessionPlan'
@@ -33,7 +33,7 @@ function shown(plan: SessionPlan) {
 describe('guided sessions', () => {
   it('lists the body scans first and starts on three scans', () => {
     expect(GUIDED_SESSIONS.map(session => session.name)).toEqual([
-      'Vipassana · 3 body scans · 60 min', 'Vipassana · 2 slow body scans · 60 min',
+      'Vipassana · 3 body scans · 60 min', 'Vipassana · 2 slow body scans · 60 min', 'Vipassana · original sitting · 57 min',
     ])
     expect(defaultPreferences().guidedSession).toBe('three-body-scans')
     expect(selectedGuidedSession(defaultPreferences()).summary).toBe('Three guided scans, with silence after each.')
@@ -86,8 +86,7 @@ describe('guided sessions', () => {
   })
 
   it('gives every step of every flow its own id', () => {
-    const flows = [CUSTOM_FLOW, ...GUIDED_SESSIONS.map(session => session.flow), madeUpScans(600).flow,
-      originalSitting(madeUp('sitting', 3600)).flow]
+    const flows = [CUSTOM_FLOW, ...GUIDED_SESSIONS.map(session => session.flow), madeUpScans(600).flow]
     for (const flow of flows) expect(new Set(flow.map(step => step.id)).size).toBe(flow.length)
   })
 
@@ -98,13 +97,10 @@ describe('guided sessions', () => {
       .toEqual(offered[0].flow.map(step => step.id))
   })
 
-  it('names the original sitting by the length Start shows with the gong', () => {
-    const entry = originalSitting(madeUp('sitting', 3550.2))
-    expect(entry.name).toBe('Vipassana · original sitting · 61 min')
-    const plan = guidedPlan('original-sitting', { sessions: [entry] })
-    expect(plan.steps.map(step => step.label)).toEqual(['Opening gong', 'Guided sitting'])
-    expect(plan.steps[1].audioSrc).toBe('/made-up/sitting.mp3')
-    expect(shown(plan).start).toBe('61 min')
-    expect(shown(guidedPlan('original-sitting', { sessions: [entry], enableGong: false })).start).toBe('60 min')
+  it('plays the whole original sitting after the gong, named by the recording alone', () => {
+    const plan = guidedPlan('original-sitting')
+    expect(plan.steps.map(step => step.audioSrc)).toEqual(['/audio/gong.mp3', '/audio/guided/vipassana-iphone-sitting.mp3'])
+    expect(shown(plan)).toEqual({ rows: ['Opening gong 01:01', 'Guided sitting 56:59'], total: '58:00', start: '58 min' })
+    expect(shown(guidedPlan('original-sitting', { enableGong: false }))).toMatchObject({ total: '57:00', start: '57 min' })
   })
 })

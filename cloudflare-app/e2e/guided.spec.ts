@@ -22,6 +22,14 @@ const entries = [
     total: '60:00', start: '60 min', startWithoutGong: '59 min', noTimeLimit: false,
     afterGong: { label: 'Settling on the breath', path: '/audio/body-scan/settle.mp3', seconds: 120 },
   },
+  {
+    name: 'Vipassana · original sitting · 57 min',
+    summary: 'One continuous recording of the sitting.',
+    parts: ['Opening gong', 'Guided sitting'],
+    times: ['01:01', '56:59'],
+    total: '58:00', start: '58 min', startWithoutGong: '57 min', noTimeLimit: true,
+    afterGong: { label: 'Guided sitting', path: '/audio/guided/vipassana-iphone-sitting.mp3', seconds: 3419 },
+  },
 ]
 
 async function openGuided(page: Page) {

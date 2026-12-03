@@ -56,10 +56,10 @@ export function bodyScanSession({ id, name, summary, settle, scanFirst, scanAgai
   }
 }
 
-export function originalSitting(recording: Recording): GuidedSession {
+function originalSitting(recording: Recording): GuidedSession {
   return {
     id: 'original-sitting',
-    name: `Vipassana · original sitting · ${formatDuration(audioCatalog.gong.durationSeconds + recording.durationSeconds)}`,
+    name: `Vipassana · original sitting · ${formatDuration(recording.durationSeconds)}`,
     summary: 'One continuous recording of the sitting.',
     note: 'The full recording plays without a time limit.',
     flow: [openingGong, recordingStep('sitting', 'Guided sitting', recording)],
@@ -77,6 +77,7 @@ export const GUIDED_SESSIONS: readonly GuidedSession[] = [
     settle: audioCatalog.bodyScanSettle, scanFirst: audioCatalog.bodyScanFirst15, scanAgain: audioCatalog.bodyScanAgain15,
     scans: 2, silenceSeconds: 720,
   }),
+  originalSitting(audioCatalog.originalSitting),
 ]
 
 export function selectedGuidedSession(preferences: Pick<Preferences, 'guidedSession'>,

@@ -80,6 +80,11 @@ export const audioCatalog = {
     "durationSeconds": 900,
     "sha256": "f6bf7541b1bf4b72141cd7823a3bed5060fc50d707fb97410dfc7c38524203d5"
   },
+  "originalSitting": {
+    "audioSrc": "/audio/guided/vipassana-iphone-sitting.mp3",
+    "durationSeconds": 3419.15,
+    "sha256": "b2b9b8b9f57eb8196f43bf26cfda01496c638cc18733e27e05161d4d90c617e0"
+  },
   "threeBodyScans60": {
     "audioSrc": "/audio/guided/vipassana-60min-3-body-scans-nogong.mp3",
     "durationSeconds": 3600,

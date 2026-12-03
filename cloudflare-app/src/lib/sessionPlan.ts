@@ -4,6 +4,7 @@ import type { SessionStep, SessionMode, Metadata } from '../types'
 import { GUIDED_SESSIONS, selectedGuidedSession } from './guidedSessions'
 import type { GuidedSession } from './guidedSessions'
 import type { Preferences } from './preferences'
+import { roundToMicroseconds } from './time'
 
 // The setup only offers fixed recordings. Legacy random chanting needs a
 // metadata catalogue, but none of those paths can be selected by Preferences.
@@ -33,7 +34,6 @@ export function buildSessionPlan(settings: Preferences, sessions: readonly Guide
   const steps = resolveSessionSteps(flow, { ...settings, meditationMinutes: 0 }, metadata)
   const measured: PlannedStep[] = []
   for (const step of steps) {
-    // Timers and recordings that know their length keep it; other recordings come from the catalog.
     const durationSeconds = step.durationSeconds
       ?? Object.values(audioCatalog).find(audio => audio.audioSrc === step.audioSrc)?.durationSeconds
     if (durationSeconds === undefined) {
@@ -45,9 +45,7 @@ export function buildSessionPlan(settings: Preferences, sessions: readonly Guide
     if (measured.some(step => step.durationSeconds <= 0)) {
       return { ok: false, message: 'These recordings are longer than this session. Choose another session.' }
     }
-    // Both time formats round up, so float noise such as 3600.0000000000005 would show 60:01.
-    const totalSeconds = Math.round(sumDuration(measured) * 1e6) / 1e6
-    return { ok: true, plan: { mode: 'guided', steps: measured, totalSeconds } }
+    return { ok: true, plan: { mode: 'guided', steps: measured, totalSeconds: roundToMicroseconds(sumDuration(measured)) } }
   }
   const audioSeconds = sumDuration(measured)
   if (!Number.isInteger(settings.totalMinutes) || settings.totalMinutes < MIN_MINUTES || settings.totalMinutes > MAX_MINUTES) {

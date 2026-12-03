@@ -17,10 +17,11 @@ const files = {
   bodyScanSettle: 'body-scan/settle.mp3',
   bodyScanFirst10: 'body-scan/scan-first-10min.mp3', bodyScanAgain10: 'body-scan/scan-again-10min.mp3',
   bodyScanFirst15: 'body-scan/scan-first-15min.mp3', bodyScanAgain15: 'body-scan/scan-again-15min.mp3',
-  // Full-hour cuts are not played by the app; listing them keeps their public copies checked.
+}
+const downloadOnly = {
   threeBodyScans60: 'guided/vipassana-60min-3-body-scans-nogong.mp3', twoSlowBodyScans60: 'guided/vipassana-60min-2-slow-body-scans-nogong.mp3',
 }
-const catalog = Object.fromEntries(Object.entries(files).map(([key, file]) => {
+const catalog = Object.fromEntries(Object.entries({ ...files, ...downloadOnly }).map(([key, file]) => {
   const path = fileURLToPath(new URL('../public/audio/' + file, import.meta.url))
   const result = JSON.parse(execFileSync('ffprobe', [
     '-v', 'error', '-show_entries', 'format=duration', '-of', 'json', path,

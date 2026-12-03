@@ -8,7 +8,6 @@ import { formatDuration } from './time'
 
 export type GuidedSessionId = 'three-body-scans' | 'two-slow-body-scans' | 'original-sitting'
 
-/** A Guided tab entry with its fixed steps. */
 export interface GuidedSession {
   id: GuidedSessionId
   name: string
@@ -18,7 +17,6 @@ export interface GuidedSession {
 }
 
 const HOUR_SECONDS = 3600
-/** A skipped gong takes exactly a minute off: 59:00. */
 const SKIPPED_GONG_SECONDS = 60
 const openingGong: FlowStep = { ...gongPhase, id: 'gong', label: 'Opening gong' }
 
@@ -30,7 +28,6 @@ function silenceStep(id: string, seconds: (config: SessionConfig) => number): Fl
   return { id, label: 'Silent practice', type: 'timer', resolve: config => ({ enabled: true, durationSeconds: seconds(config) }) }
 }
 
-/** Scans with silence after each. The last silence ends the sitting at 60:00, or 59:00 with the gong skipped. */
 export function bodyScanSession({ id, name, summary, settle, scanFirst, scanAgain, scans, silenceSeconds }: {
   id: GuidedSessionId
   name: string
@@ -54,13 +51,11 @@ export function bodyScanSession({ id, name, summary, settle, scanFirst, scanAgai
         recordingStep(`scan_${index + 1}`, `Body scan ${index + 1} of ${scans}`, index === 0 ? scanFirst : scanAgain),
         silenceStep(`silence_${index + 1}`, index === scans - 1 ? lastSilence : () => silenceSeconds),
       ]).flat(),
-      // Follows a timer, so it plays the closing's fade-in copy.
       { ...outroPhase, id: 'closing', label: 'Closing chant' },
     ],
   }
 }
 
-/** The gong, then one continuous recording. Like the body scans, the name counts the gong. */
 export function originalSitting(recording: Recording): GuidedSession {
   return {
     id: 'original-sitting',
@@ -71,7 +66,6 @@ export function originalSitting(recording: Recording): GuidedSession {
   }
 }
 
-/** Dropdown order. The first entry is the default. */
 export const GUIDED_SESSIONS: readonly GuidedSession[] = [
   bodyScanSession({
     id: 'three-body-scans', name: 'Vipassana · 3 body scans · 60 min', summary: 'Three guided scans, with silence after each.',
@@ -85,7 +79,6 @@ export const GUIDED_SESSIONS: readonly GuidedSession[] = [
   }),
 ]
 
-/** A saved entry this build does not offer falls back to the first entry. */
 export function selectedGuidedSession(preferences: Pick<Preferences, 'guidedSession'>,
   sessions: readonly GuidedSession[] = GUIDED_SESSIONS): GuidedSession {
   return sessions.find(session => session.id === preferences.guidedSession) ?? sessions[0]

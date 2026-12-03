@@ -47,7 +47,6 @@ export function readPreferences(cookie: string, theme: Theme = 'dark'): Preferen
       enableMetta: typeof record.enableMetta === 'boolean' ? record.enableMetta : defaults.enableMetta,
       introDuration: record.introDuration === 'none' ? 'none' : 'default',
       outroDuration: record.outroDuration === 'none' ? 'none' : 'default',
-      // Only an entry this build offers; any other saved entry falls back to the first.
       guidedSession: GUIDED_SESSIONS.find(session => session.id === record.guidedSession)?.id ?? defaults.guidedSession,
       theme: record.theme === 'light' || record.theme === 'dark' ? record.theme : theme,
       hideStartReminder: record.hideStartReminder === true,

@@ -26,7 +26,6 @@ describe('browser preferences', () => {
       ...defaultPreferences(), customInstructionType: 'vipassana', enableInstructions: false, guidedSession: 'two-slow-body-scans',
     })
   })
-  // Exactly what the app wrote before the dropdown: no guidedSession field.
   const beforeDropdown = { version: 1, mode: 'guided', totalMinutes: 60, enableGong: false, enableInstructions: true,
     customInstructionType: 'vipassana', enableMetta: false, introDuration: 'default', outroDuration: 'default',
     instructionType: 'long', theme: 'dark', hideStartReminder: false }

@@ -21,7 +21,6 @@ function guidedPlan(guidedSession: GuidedSessionId, { enableGong = true, session
   return result.plan
 }
 
-/** What the details sheet and Start button show. */
 function shown(plan: SessionPlan) {
   const rows = roundDurations(plan.steps.map(step => step.durationSeconds))
   return {
@@ -60,8 +59,12 @@ describe('guided sessions', () => {
     expect(plan.totalSeconds).toBe(3600)
     expect(shown(plan)).toEqual({ rows, total: '60:00', start: '60 min' })
     expect(plan.steps.map(step => step.audioSrc)).toEqual(sources)
-    // The scans that follow silence carry their own fade-in.
-    for (const step of plan.steps.filter(step => step.id.startsWith('scan_'))) expect(step.fadeInSeconds).toBeUndefined()
+  })
+
+  it.each(['three-body-scans', 'two-slow-body-scans'] as const)('%s adds no player fade to the scans, whose recordings carry their own', id => {
+    const scans = guidedPlan(id).steps.filter(step => step.id.startsWith('scan_'))
+    expect(scans.length).toBeGreaterThan(1)
+    for (const step of scans) expect(step.fadeInSeconds).toBeUndefined()
   })
 
   it.each(['three-body-scans', 'two-slow-body-scans'] as const)('%s lasts 59:00 with the gong skipped', id => {

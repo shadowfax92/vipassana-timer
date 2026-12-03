@@ -8,7 +8,6 @@ import { outroPhase } from './outro'
 import type { PhaseDefinition } from './types'
 import type { SessionConfig, SessionStep, Metadata } from '../types'
 
-/** One phase may appear several times in a flow; each step id stays unique. */
 export type FlowStep = PhaseDefinition & { id: string }
 
 export const CUSTOM_FLOW: readonly FlowStep[] = [

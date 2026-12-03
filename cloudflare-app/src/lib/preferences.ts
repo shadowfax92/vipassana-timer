@@ -21,7 +21,7 @@ export function defaultPreferences(theme: Theme = 'dark'): Preferences {
     version: 1, mode: 'custom', totalMinutes: 60,
     enableGong: true, enableInstructions: true, enableMetta: false,
     customInstructionType: 'vipassana',
-    introDuration: 'default', outroDuration: 'default', instructionType: 'short',
+    introDuration: 'default', outroDuration: 'default',
     guidedSession: GUIDED_SESSIONS[0].id, theme, hideStartReminder: false,
   }
 }
@@ -47,7 +47,6 @@ export function readPreferences(cookie: string, theme: Theme = 'dark'): Preferen
       enableMetta: typeof record.enableMetta === 'boolean' ? record.enableMetta : defaults.enableMetta,
       introDuration: record.introDuration === 'none' ? 'none' : 'default',
       outroDuration: record.outroDuration === 'none' ? 'none' : 'default',
-      instructionType: record.instructionType === 'long' ? 'long' : 'short',
       guidedSession: GUIDED_SESSION_IDS.find(id => id === record.guidedSession) ?? defaults.guidedSession,
       theme: record.theme === 'light' || record.theme === 'dark' ? record.theme : theme,
       hideStartReminder: record.hideStartReminder === true,

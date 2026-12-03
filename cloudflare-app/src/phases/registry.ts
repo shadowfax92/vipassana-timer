@@ -5,7 +5,6 @@ import { meditationPhase } from './meditation'
 import { mettaPhase } from './metta'
 import { outroChantingPhase } from './outro-chanting'
 import { outroPhase } from './outro'
-import { guidedPhase } from './guided'
 import type { PhaseDefinition } from './types'
 import type { SessionConfig, SessionStep, Metadata } from '../types'
 
@@ -20,11 +19,6 @@ export const CUSTOM_FLOW: readonly FlowStep[] = [
   { ...outroChantingPhase, id: 'outro_chanting' },
   { ...mettaPhase, id: 'metta' },
   { ...outroPhase, id: 'outro' },
-]
-
-export const FULL_SITTING_FLOW: readonly FlowStep[] = [
-  { ...gongPhase, id: 'gong' },
-  { ...guidedPhase, id: 'guided' },
 ]
 
 export function resolveSessionSteps(flow: readonly FlowStep[], config: SessionConfig, metadata: Metadata): SessionStep[] {

@@ -1,22 +1,20 @@
 import { audioCatalog } from '../audioCatalog'
 import { gongPhase } from '../phases/gong'
 import { outroPhase } from '../phases/outro'
-import { FULL_SITTING_FLOW } from '../phases/registry'
 import type { FlowStep } from '../phases/registry'
 import type { Recording } from '../types'
 import type { Preferences } from './preferences'
 import { formatDuration } from './time'
 
-export const GUIDED_SESSION_IDS = ['three-body-scans', 'two-slow-body-scans', 'original-sitting', 'full-sitting'] as const
+export const GUIDED_SESSION_IDS = ['three-body-scans', 'two-slow-body-scans', 'original-sitting'] as const
 export type GuidedSessionId = typeof GUIDED_SESSION_IDS[number]
 
-/** A Guided tab entry: its fixed steps and the controls it shows. */
+/** A Guided tab entry with its fixed steps. */
 export interface GuidedSession {
   id: GuidedSessionId
   name: string
   summary: string
   note?: string
-  instructions: boolean
   flow: readonly FlowStep[]
 }
 
@@ -46,7 +44,7 @@ export function bodyScanSession({ id, name, summary, settle, scanFirst, scanAgai
     - scanFirst.durationSeconds - (scans - 1) * (scanAgain.durationSeconds + silenceSeconds)
     - audioCatalog.closingFadeIn.durationSeconds
   return {
-    id, name, summary, instructions: false,
+    id, name, summary,
     flow: [
       openingGong,
       recordingStep('settle', 'Settling on the breath', settle),
@@ -67,7 +65,6 @@ export function originalSitting(recording: Recording): GuidedSession {
     name: `Vipassana · original sitting · ${formatDuration(recording.durationSeconds)}`,
     summary: 'One continuous recording of the sitting.',
     note: 'The full recording plays without a time limit.',
-    instructions: false,
     flow: [openingGong, recordingStep('sitting', 'Guided sitting', recording)],
   }
 }
@@ -84,10 +81,6 @@ export const GUIDED_SESSIONS: readonly GuidedSession[] = [
     settle: audioCatalog.bodyScanSettle, scanFirst: audioCatalog.bodyScanFirst15, scanAgain: audioCatalog.bodyScanAgain15,
     scans: 2, silenceSeconds: 720,
   }),
-  {
-    id: 'full-sitting', name: 'Vipassana · full sitting', summary: 'A complete sitting with S. N. Goenka.',
-    note: 'The full recording plays without a time limit.', instructions: true, flow: FULL_SITTING_FLOW,
-  },
 ]
 
 /** A saved entry this build does not offer falls back to the first entry. */

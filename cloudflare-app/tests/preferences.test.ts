@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultPreferences, preferencesCookie, readPreferences, PREFERENCES_COOKIE } from '../src/lib/preferences'
+import { buildSessionPlan } from '../src/lib/sessionPlan'
 
 describe('browser preferences', () => {
   it('round trips every saved choice in one cookie', () => {
@@ -19,11 +20,19 @@ describe('browser preferences', () => {
   })
   it('recovers an unknown custom recording without resetting other choices', () => {
     const cookie = PREFERENCES_COOKIE + '=' + encodeURIComponent(JSON.stringify({
-      version: 1, customInstructionType: 'unknown', enableInstructions: false, instructionType: 'long',
+      version: 1, customInstructionType: 'unknown', enableInstructions: false, guidedSession: 'two-slow-body-scans',
     }))
     expect(readPreferences(cookie)).toEqual({
-      ...defaultPreferences(), customInstructionType: 'vipassana', enableInstructions: false, instructionType: 'long',
+      ...defaultPreferences(), customInstructionType: 'vipassana', enableInstructions: false, guidedSession: 'two-slow-body-scans',
     })
+  })
+  it.each([{ instructionType: 'long' }, { instructionType: 'short', guidedSession: 'full-sitting' }])('moves a guided cookie from before the dropdown to three body scans: %o', saved => {
+    const cookie = PREFERENCES_COOKIE + '=' + encodeURIComponent(JSON.stringify({
+      ...defaultPreferences(), mode: 'guided', enableGong: false, ...saved,
+    }))
+    const preferences = readPreferences(cookie)
+    expect(preferences).toEqual({ ...defaultPreferences(), mode: 'guided', enableGong: false, guidedSession: 'three-body-scans' })
+    expect(buildSessionPlan(preferences).ok).toBe(true)
   })
   it.each(['', PREFERENCES_COOKIE + '=%', PREFERENCES_COOKIE + '=null',
     PREFERENCES_COOKIE + '=' + encodeURIComponent(JSON.stringify({ version: 2, hideStartReminder: true }))])('recovers from missing/corrupt/future preferences', cookie => {

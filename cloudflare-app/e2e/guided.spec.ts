@@ -26,7 +26,7 @@ async function openGuided(page: Page) {
 
 test('the Guided tab lists every session and starts on three body scans', async ({ page }) => {
   const session = await openGuided(page)
-  await expect(session.locator('option')).toHaveText([...bodyScans.map(entry => entry.name), 'Vipassana · full sitting'])
+  await expect(session.locator('option')).toHaveText(bodyScans.map(entry => entry.name))
   await expect(session.locator('option:checked')).toHaveText(bodyScans[0].name)
   await expect(page.getByText(bodyScans[0].summary)).toBeVisible()
 })

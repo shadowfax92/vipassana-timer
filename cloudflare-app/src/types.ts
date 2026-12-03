@@ -14,10 +14,6 @@ export interface Metadata {
     "2min": ChantingFile[];
     "5min": ChantingFile[];
   };
-  guided?: {
-    short: string;
-    long: string;
-  };
   outro: string;
   gong: string;
 }
@@ -25,7 +21,6 @@ export interface Metadata {
 export type SessionMode = "custom" | "guided";
 export type ChantingDuration = "2min" | "5min" | "default" | "none";
 export type MeditationDuration = number;
-export type InstructionType = "short" | "long";
 export type CustomInstructionType = "vipassana" | "anapana";
 
 export interface SessionConfig {
@@ -38,7 +33,6 @@ export interface SessionConfig {
   introDuration: ChantingDuration;
   outroDuration: ChantingDuration;
   meditationMinutes: number;
-  instructionType: InstructionType;
 }
 
 export interface SessionStep {

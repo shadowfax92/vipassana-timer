@@ -125,7 +125,7 @@ test('unchecked confirmation shows the reminder next time', async ({ page }) => 
   await expect(page.getByRole('dialog', { name: 'Keep the app open' })).toBeVisible()
 })
 
-test('short custom durations require room for recordings; guided keeps full audio', async ({ page }) => {
+test('short custom durations require room for recordings; guided sessions keep their fixed length', async ({ page }) => {
   await page.goto('/')
   await page.locator('.duration-presets').getByRole('button', { name: 'Custom', exact: true }).click()
   await page.getByLabel('Minutes', { exact: true }).fill('1')
@@ -133,10 +133,8 @@ test('short custom durations require room for recordings; guided keeps full audi
   await expect(page.getByRole('alert')).toContainText('Choose at least 12 minutes')
   await expect(page.getByRole('button', { name: /Start session/ })).toBeDisabled()
   await page.getByRole('button', { name: 'Guided', exact: true }).click()
-  await page.getByRole('combobox', { name: 'Guided session' }).selectOption({ label: 'Vipassana · full sitting' })
-  await expect(page.getByRole('button', { name: /Start session/ })).toContainText('67 min')
-  await page.getByLabel('Instructions', { exact: true }).selectOption('long')
-  await expect(page.getByRole('button', { name: /Start session/ })).toContainText('66 min')
+  await expect(page.getByRole('button', { name: /Start session/ })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /Start session/ })).toContainText('60 min')
 })
 
 test('theme persists and layouts fit small screens', async ({ page }, testInfo) => {

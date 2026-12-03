@@ -128,7 +128,7 @@ export function SessionSetup(props: SetupProps) {
           </button>
         </> : <>
           <section className="duration-section guided-options" aria-labelledby="guided-label">
-            <div className="guided-instructions">
+            <div className="guided-choice">
               <h2 id="guided-label">Guided session</h2>
               <div className="select-wrap">
                 <select aria-labelledby="guided-label" aria-describedby="guided-summary" value={guided.id} onChange={event => {
@@ -140,13 +140,6 @@ export function SessionSetup(props: SetupProps) {
               </div>
               <p id="guided-summary" className="supporting">{guided.summary}</p>
             </div>
-            {guided.instructions && <div className="guided-instructions"><label htmlFor="guided-instructions">Instructions</label>
-              <div className="select-wrap">
-                <select id="guided-instructions" value={settings.instructionType} onChange={event => onChange({ instructionType: event.target.value === 'long' ? 'long' : 'short' })}>
-                  <option value="short">Short instructions</option><option value="long">Long instructions</option>
-                </select><Icon name="down" size={16} />
-              </div>
-            </div>}
             <PlaySelect label="Opening gong" enabled={settings.enableGong} onChange={enableGong => onChange({ enableGong })} />
             {guided.note && <p className="supporting">{guided.note}</p>}
           </section>

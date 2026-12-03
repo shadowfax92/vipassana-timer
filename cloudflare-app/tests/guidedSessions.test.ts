@@ -34,7 +34,7 @@ function shown(plan: SessionPlan) {
 describe('guided sessions', () => {
   it('lists the body scans first and starts on three scans', () => {
     expect(GUIDED_SESSIONS.map(session => session.name)).toEqual([
-      'Vipassana · 3 body scans · 60 min', 'Vipassana · 2 slow body scans · 60 min', 'Vipassana · full sitting',
+      'Vipassana · 3 body scans · 60 min', 'Vipassana · 2 slow body scans · 60 min',
     ])
     expect(defaultPreferences().guidedSession).toBe('three-body-scans')
     expect(selectedGuidedSession(defaultPreferences()).summary).toBe('Three guided scans, with silence after each.')

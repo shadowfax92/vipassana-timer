@@ -57,6 +57,7 @@ describe('guided sessions', () => {
     },
   ])('$id plays its parts in order and lasts 60:00', ({ id, rows, sources }) => {
     const plan = guidedPlan(id)
+    expect(plan.totalSeconds).toBe(3600)
     expect(shown(plan)).toEqual({ rows, total: '60:00', start: '60 min' })
     expect(plan.steps.map(step => step.audioSrc)).toEqual(sources)
     // The scans that follow silence carry their own fade-in.
@@ -66,6 +67,7 @@ describe('guided sessions', () => {
   it.each(['three-body-scans', 'two-slow-body-scans'] as const)('%s lasts 59:00 with the gong skipped', id => {
     const plan = guidedPlan(id, { enableGong: false })
     expect(plan.steps[0].label).toBe('Settling on the breath')
+    expect(plan.totalSeconds).toBe(3540)
     expect(shown(plan)).toMatchObject({ total: '59:00', start: '59 min' })
   })
 

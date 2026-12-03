@@ -2,7 +2,7 @@ import { audioCatalog } from '../audioCatalog'
 import { gongPhase } from '../phases/gong'
 import { outroPhase } from '../phases/outro'
 import type { FlowStep } from '../phases/registry'
-import type { Recording } from '../types'
+import type { Recording, SessionConfig } from '../types'
 import type { Preferences } from './preferences'
 import { formatDuration } from './time'
 
@@ -17,18 +17,20 @@ export interface GuidedSession {
   flow: readonly FlowStep[]
 }
 
-const BODY_SCAN_SECONDS = 3600
+const HOUR_SECONDS = 3600
+/** A skipped gong takes exactly a minute off: 59:00. */
+const SKIPPED_GONG_SECONDS = 60
 const openingGong: FlowStep = { ...gongPhase, id: 'gong', label: 'Opening gong' }
 
 function recordingStep(id: string, label: string, { audioSrc, durationSeconds }: Recording): FlowStep {
   return { id, label, type: 'audio', resolve: () => ({ enabled: true, audioSrc, durationSeconds }) }
 }
 
-function silenceStep(id: string, durationSeconds: number): FlowStep {
-  return { id, label: 'Silent practice', type: 'timer', resolve: () => ({ enabled: true, durationSeconds }) }
+function silenceStep(id: string, seconds: (config: SessionConfig) => number): FlowStep {
+  return { id, label: 'Silent practice', type: 'timer', resolve: config => ({ enabled: true, durationSeconds: seconds(config) }) }
 }
 
-/** Scans with silence after each. The last silence takes what is left of the hour, counted with the gong. */
+/** Scans with silence after each. The last silence ends the sitting at 60:00, or 59:00 with the gong skipped. */
 export function bodyScanSession({ id, name, summary, settle, scanFirst, scanAgain, scans, silenceSeconds }: {
   id: GuidedSessionId
   name: string
@@ -39,9 +41,10 @@ export function bodyScanSession({ id, name, summary, settle, scanFirst, scanAgai
   scans: number
   silenceSeconds: number
 }): GuidedSession {
-  const lastSilenceSeconds = BODY_SCAN_SECONDS - audioCatalog.gong.durationSeconds - settle.durationSeconds
-    - scanFirst.durationSeconds - (scans - 1) * (scanAgain.durationSeconds + silenceSeconds)
-    - audioCatalog.closingFadeIn.durationSeconds
+  const partsSeconds = settle.durationSeconds + scanFirst.durationSeconds
+    + (scans - 1) * (scanAgain.durationSeconds + silenceSeconds) + audioCatalog.closingFadeIn.durationSeconds
+  const lastSilence = ({ enableGong }: SessionConfig) =>
+    HOUR_SECONDS - (enableGong ? audioCatalog.gong.durationSeconds : SKIPPED_GONG_SECONDS) - partsSeconds
   return {
     id, name, summary,
     flow: [
@@ -49,7 +52,7 @@ export function bodyScanSession({ id, name, summary, settle, scanFirst, scanAgai
       recordingStep('settle', 'Settling on the breath', settle),
       ...Array.from({ length: scans }, (_, index) => [
         recordingStep(`scan_${index + 1}`, `Body scan ${index + 1} of ${scans}`, index === 0 ? scanFirst : scanAgain),
-        silenceStep(`silence_${index + 1}`, index === scans - 1 ? lastSilenceSeconds : silenceSeconds),
+        silenceStep(`silence_${index + 1}`, index === scans - 1 ? lastSilence : () => silenceSeconds),
       ]).flat(),
       // Follows a timer, so it plays the closing's fade-in copy.
       { ...outroPhase, id: 'closing', label: 'Closing chant' },

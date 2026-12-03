@@ -26,10 +26,12 @@ describe('browser preferences', () => {
       ...defaultPreferences(), customInstructionType: 'vipassana', enableInstructions: false, guidedSession: 'two-slow-body-scans',
     })
   })
-  it.each([{ instructionType: 'long' }, { instructionType: 'short', guidedSession: 'full-sitting' }])('moves a guided cookie from before the dropdown to three body scans: %o', saved => {
-    const cookie = PREFERENCES_COOKIE + '=' + encodeURIComponent(JSON.stringify({
-      ...defaultPreferences(), mode: 'guided', enableGong: false, ...saved,
-    }))
+  // Exactly what the app wrote before the dropdown: no guidedSession field.
+  const beforeDropdown = { version: 1, mode: 'guided', totalMinutes: 60, enableGong: false, enableInstructions: true,
+    customInstructionType: 'vipassana', enableMetta: false, introDuration: 'default', outroDuration: 'default',
+    instructionType: 'long', theme: 'dark', hideStartReminder: false }
+  it.each([{}, { guidedSession: 'full-sitting' }])('moves a guided cookie from before the dropdown to three body scans: %o', extra => {
+    const cookie = PREFERENCES_COOKIE + '=' + encodeURIComponent(JSON.stringify({ ...beforeDropdown, ...extra }))
     const preferences = readPreferences(cookie)
     expect(preferences).toEqual({ ...defaultPreferences(), mode: 'guided', enableGong: false, guidedSession: 'three-body-scans' })
     expect(buildSessionPlan(preferences).ok).toBe(true)

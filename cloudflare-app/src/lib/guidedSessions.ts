@@ -6,8 +6,7 @@ import type { Recording } from '../types'
 import type { Preferences } from './preferences'
 import { formatDuration } from './time'
 
-export const GUIDED_SESSION_IDS = ['three-body-scans', 'two-slow-body-scans', 'original-sitting'] as const
-export type GuidedSessionId = typeof GUIDED_SESSION_IDS[number]
+export type GuidedSessionId = 'three-body-scans' | 'two-slow-body-scans' | 'original-sitting'
 
 /** A Guided tab entry with its fixed steps. */
 export interface GuidedSession {

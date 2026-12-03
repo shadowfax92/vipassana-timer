@@ -1,7 +1,7 @@
 import type { SessionConfig } from '../types'
 
 export type Theme = 'light' | 'dark'
-import { GUIDED_SESSION_IDS, GUIDED_SESSIONS } from './guidedSessions'
+import { GUIDED_SESSIONS } from './guidedSessions'
 import type { GuidedSessionId } from './guidedSessions'
 import { MAX_MINUTES, MIN_MINUTES } from './sessionPlan'
 
@@ -47,7 +47,8 @@ export function readPreferences(cookie: string, theme: Theme = 'dark'): Preferen
       enableMetta: typeof record.enableMetta === 'boolean' ? record.enableMetta : defaults.enableMetta,
       introDuration: record.introDuration === 'none' ? 'none' : 'default',
       outroDuration: record.outroDuration === 'none' ? 'none' : 'default',
-      guidedSession: GUIDED_SESSION_IDS.find(id => id === record.guidedSession) ?? defaults.guidedSession,
+      // Only an entry this build offers; any other saved entry falls back to the first.
+      guidedSession: GUIDED_SESSIONS.find(session => session.id === record.guidedSession)?.id ?? defaults.guidedSession,
       theme: record.theme === 'light' || record.theme === 'dark' ? record.theme : theme,
       hideStartReminder: record.hideStartReminder === true,
     }

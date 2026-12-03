@@ -5,7 +5,7 @@ describe('browser preferences', () => {
   it('round trips every saved choice in one cookie', () => {
     const saved = { ...defaultPreferences('light'), totalMinutes: 45, enableMetta: true,
       hideStartReminder: true, enableGong: false, enableInstructions: false,
-      customInstructionType: 'anapana' as const, introDuration: 'none' as const }
+      customInstructionType: 'anapana' as const, introDuration: 'none' as const, guidedSession: 'two-slow-body-scans' as const }
     const cookie = preferencesCookie(saved, true)
     expect(readPreferences('other=1; ' + cookie)).toEqual(saved)
     expect(cookie).toContain('SameSite=Lax; Secure')
@@ -32,6 +32,7 @@ describe('browser preferences', () => {
   it('validates fields individually and never trusts truthy consent', () => {
     const cookie = PREFERENCES_COOKIE + '=' + encodeURIComponent(JSON.stringify({
       version: 1, totalMinutes: -5, theme: 'pink', hideStartReminder: 'true', enableGong: false, introDuration: '2min',
+      guidedSession: 'anapana-60',
     }))
     expect(readPreferences(cookie)).toEqual({ ...defaultPreferences(), enableGong: false })
   })

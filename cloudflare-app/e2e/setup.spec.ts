@@ -133,6 +133,7 @@ test('short custom durations require room for recordings; guided keeps full audi
   await expect(page.getByRole('alert')).toContainText('Choose at least 12 minutes')
   await expect(page.getByRole('button', { name: /Start session/ })).toBeDisabled()
   await page.getByRole('button', { name: 'Guided', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Guided session' }).selectOption({ label: 'Vipassana · full sitting' })
   await expect(page.getByRole('button', { name: /Start session/ })).toContainText('67 min')
   await page.getByLabel('Instructions', { exact: true }).selectOption('long')
   await expect(page.getByRole('button', { name: /Start session/ })).toContainText('66 min')

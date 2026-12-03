@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import type { Preferences } from '../lib/preferences'
 import type { SessionPlan } from '../lib/sessionPlan'
 import { buildSessionPlan, MAX_MINUTES, MIN_MINUTES } from '../lib/sessionPlan'
+import { GUIDED_SESSIONS, selectedGuidedSession } from '../lib/guidedSessions'
 import { formatClock, formatCountdown, formatDuration, formatFinish, roundDurations } from '../lib/time'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
@@ -88,6 +89,7 @@ export function SessionSetup(props: SetupProps) {
   const plan = result.ok ? result.plan : null
   const displayedDurations = plan ? roundDurations(plan.steps.map(step => step.durationSeconds)) : []
   const isCustom = settings.mode === 'custom'
+  const guided = selectedGuidedSession(settings)
   const customDuration = settings.totalMinutes !== 30 && settings.totalMinutes !== 60
   return <main className="setup">
     <nav className="mode-tabs" aria-label="Session format">
@@ -126,17 +128,27 @@ export function SessionSetup(props: SetupProps) {
           </button>
         </> : <>
           <section className="duration-section guided-options" aria-labelledby="guided-label">
-            <h2 id="guided-label">Guided Vipassana</h2>
-            <p className="supporting">A complete sitting with S. N. Goenka.</p>
-            <div className="guided-instructions"><label htmlFor="guided-instructions">Instructions</label>
+            <div className="guided-instructions">
+              <h2 id="guided-label">Guided session</h2>
+              <div className="select-wrap">
+                <select aria-labelledby="guided-label" aria-describedby="guided-summary" value={guided.id} onChange={event => {
+                  const session = GUIDED_SESSIONS.find(entry => entry.id === event.target.value)
+                  if (session) onChange({ guidedSession: session.id })
+                }}>
+                  {GUIDED_SESSIONS.map(session => <option key={session.id} value={session.id}>{session.name}</option>)}
+                </select><Icon name="down" size={16} />
+              </div>
+              <p id="guided-summary" className="supporting">{guided.summary}</p>
+            </div>
+            {guided.instructions && <div className="guided-instructions"><label htmlFor="guided-instructions">Instructions</label>
               <div className="select-wrap">
                 <select id="guided-instructions" value={settings.instructionType} onChange={event => onChange({ instructionType: event.target.value === 'long' ? 'long' : 'short' })}>
                   <option value="short">Short instructions</option><option value="long">Long instructions</option>
                 </select><Icon name="down" size={16} />
               </div>
-            </div>
+            </div>}
             <PlaySelect label="Opening gong" enabled={settings.enableGong} onChange={enableGong => onChange({ enableGong })} />
-            <p className="supporting">The full recording plays without a time limit.</p>
+            {guided.note && <p className="supporting">{guided.note}</p>}
           </section>
         </>}
         {!result.ok && <p role="alert" className="validation-message">{result.message}</p>}

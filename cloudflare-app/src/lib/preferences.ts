@@ -1,6 +1,8 @@
 import type { SessionConfig } from '../types'
 
 export type Theme = 'light' | 'dark'
+import { GUIDED_SESSION_IDS, GUIDED_SESSIONS } from './guidedSessions'
+import type { GuidedSessionId } from './guidedSessions'
 import { MAX_MINUTES, MIN_MINUTES } from './sessionPlan'
 
 export const PREFERENCES_COOKIE = 'daily_vipassana_preferences'
@@ -9,6 +11,7 @@ export interface Preferences extends Omit<SessionConfig, 'meditationMinutes' | '
   totalMinutes: number
   introDuration: 'default' | 'none'
   outroDuration: 'default' | 'none'
+  guidedSession: GuidedSessionId
   version: 1
   theme: Theme
   hideStartReminder: boolean
@@ -19,7 +22,7 @@ export function defaultPreferences(theme: Theme = 'dark'): Preferences {
     enableGong: true, enableInstructions: true, enableMetta: false,
     customInstructionType: 'vipassana',
     introDuration: 'default', outroDuration: 'default', instructionType: 'short',
-    theme, hideStartReminder: false,
+    guidedSession: GUIDED_SESSIONS[0].id, theme, hideStartReminder: false,
   }
 }
 /** Cookie contents are untrusted and may outlive the code that wrote them. */
@@ -45,6 +48,7 @@ export function readPreferences(cookie: string, theme: Theme = 'dark'): Preferen
       introDuration: record.introDuration === 'none' ? 'none' : 'default',
       outroDuration: record.outroDuration === 'none' ? 'none' : 'default',
       instructionType: record.instructionType === 'long' ? 'long' : 'short',
+      guidedSession: GUIDED_SESSION_IDS.find(id => id === record.guidedSession) ?? defaults.guidedSession,
       theme: record.theme === 'light' || record.theme === 'dark' ? record.theme : theme,
       hideStartReminder: record.hideStartReminder === true,
     }

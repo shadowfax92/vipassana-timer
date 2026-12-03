@@ -84,7 +84,7 @@ for (const viewport of viewports) {
       await expect(trigger).toBeFocused()
     }
     await page.getByRole('button', { name: 'Guided', exact: true }).click()
-    await expect(page.getByLabel('Instructions', { exact: true })).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Guided session' })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: testInfo.outputPath('guided.png'), fullPage: true })
   })

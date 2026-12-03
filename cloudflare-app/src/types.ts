@@ -3,6 +3,12 @@ export interface ChantingFile {
   duration: number;
 }
 
+export interface Recording {
+  audioSrc: string;
+  durationSeconds: number;
+  sha256: string;
+}
+
 export interface Metadata {
   chanting: {
     "2min": ChantingFile[];

@@ -4,11 +4,14 @@ The setup follows [Paper V5](https://app.paper.design/file/01M3JQHDG1JNYNF57JA5M
 
 ## Boundaries
 
-- `lib/sessionPlan.ts` adapts the selected total into the existing player's silent timer duration. The phase registry still owns the recording order, sources and fades. Guided sessions retain their complete recording.
+- `lib/sessionPlan.ts` adapts the selected total into the existing player's silent timer duration. Flows are lists of steps, each a phase with its own id, so one phase can appear several times. The phase registry still owns the recording order, sources and fades. Guided totals are rounded to microseconds before display, because both time formats round up.
+- `lib/guidedSessions.ts` holds the Guided tab's entries, in dropdown order: three body scans (10-minute parts) and two slow body scans (15-minute parts). One factory, `bodyScanSession`, builds both: opening gong, settling on the breath, scans with silence after each, closing chant. The last silence takes what is left of the hour counted with the gong, so the sitting is 60:00, or 59:00 with the gong skipped. Scans 2 and 3 carry their own fade-in; the closing plays its fade-in copy after the silence. A new entry is one record. `originalSitting` is written for the continuous recording still to come: adding it is one line in `scripts/audio-metadata.mjs` and one line in `GUIDED_SESSIONS`.
+- The first entry is the default. A saved entry that this build does not offer, including the old full sitting, falls back to it.
+- Body-scan parts live in `public/audio/body-scan/`. The two full-hour cuts in `public/audio/guided/` are public for the phone but not played by the app; the catalog lists them so tests check their hashes. The old guided recordings (`guided/short.mp3`, `guided/long.mp3`, `guided/vipassana-guided-60min.m4a`) are no longer played but stay deployed, because production serves them.
 - `audioCatalog.ts` records measured durations and source hashes. After changing a recording, run `npm run audio:metadata` (requires ffprobe); tests reject stale hashes.
 - `lib/preferences.ts` validates one versioned, one-year browser cookie for committed setup choices, theme and the start-reminder preference. Audio-sheet drafts are saved only by Done. The reminder choice is saved only by Start session in the popup. Clearing cookies restores the reminder.
 - `components/Dialog.tsx` owns modal keyboard traversal, trigger focus restoration and scroll locking. Native dialog supplies background inertness.
-- Custom instructions offer Skip, Vipassana and Anapana. The instructions phase selects the recording and label for both the preview and player. Existing cookies keep their Play/Skip choice and default to Vipassana; the custom recording choice is independent of Guided mode's short/long selection. See [the selected Anapana excerpt](anapana-audio.md) for its source and exact range.
+- Custom instructions offer Skip, Vipassana and Anapana. The instructions phase selects the recording and label for both the preview and player. Existing cookies keep their Play/Skip choice and default to Vipassana. See [the selected Anapana excerpt](anapana-audio.md) for its source and exact range.
 - The session engine, background audio, worker timer and wake-lock code are unchanged. A selected 60-minute Custom sitting budgets recordings plus silent practice to 60 minutes. Playback buffering and manual Skip retain their existing behavior, so the finish-time preview is an estimate rather than a new wall-clock deadline.
 
 ## Responsive layout
@@ -23,4 +26,4 @@ The desktop regression was caused by the 402px app cap, unconditional bottom-she
 
 Run `npm ci`, `npm run build`, `npm run lint`, and `npm test`. For browser checks, run `npx playwright install chromium webkit` then `npm run test:e2e`.
 
-Browser checks cover the setup, ETA, dialogs, cookie persistence, themes and responsive layout. They start real recordings and exercise the existing Skip/Stop controls after playback begins. They do not establish mobile lock-screen/background playback reliability or validate an hour-long sitting.
+Browser checks cover the setup, ETA, dialogs, cookie persistence, themes, responsive layout and each guided session's parts, 60/59 minutes and hand-over from the gong to settling on the breath. They start real recordings and exercise the existing Skip/Stop controls after playback begins. They do not establish mobile lock-screen/background playback reliability or validate an hour-long sitting.

@@ -93,12 +93,13 @@ describe('guided sessions', () => {
       .toEqual(offered[0].flow.map(step => step.id))
   })
 
-  it('names the original sitting by its measured length', () => {
+  it('names the original sitting by the length Start shows with the gong', () => {
     const entry = originalSitting(madeUp('sitting', 3550.2))
-    expect(entry.name).toBe('Vipassana · original sitting · 60 min')
+    expect(entry.name).toBe('Vipassana · original sitting · 61 min')
     const plan = guidedPlan('original-sitting', { sessions: [entry] })
     expect(plan.steps.map(step => step.label)).toEqual(['Opening gong', 'Guided sitting'])
     expect(plan.steps[1].audioSrc).toBe('/made-up/sitting.mp3')
     expect(shown(plan).start).toBe('61 min')
+    expect(shown(guidedPlan('original-sitting', { sessions: [entry], enableGong: false })).start).toBe('60 min')
   })
 })

@@ -58,11 +58,11 @@ export function bodyScanSession({ id, name, summary, settle, scanFirst, scanAgai
   }
 }
 
-/** The gong, then one continuous recording. */
+/** The gong, then one continuous recording. Like the body scans, the name counts the gong. */
 export function originalSitting(recording: Recording): GuidedSession {
   return {
     id: 'original-sitting',
-    name: `Vipassana · original sitting · ${formatDuration(recording.durationSeconds)}`,
+    name: `Vipassana · original sitting · ${formatDuration(audioCatalog.gong.durationSeconds + recording.durationSeconds)}`,
     summary: 'One continuous recording of the sitting.',
     note: 'The full recording plays without a time limit.',
     flow: [openingGong, recordingStep('sitting', 'Guided sitting', recording)],

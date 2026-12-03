@@ -1,13 +1,17 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-const bodyScans = [
+const NO_TIME_LIMIT = 'The full recording plays without a time limit.'
+
+const entries = [
   {
     name: 'Vipassana · 3 body scans · 60 min',
     summary: 'Three guided scans, with silence after each.',
     parts: ['Opening gong', 'Settling on the breath', 'Body scan 1 of 3', 'Silent practice', 'Body scan 2 of 3',
       'Silent practice', 'Body scan 3 of 3', 'Silent practice', 'Closing chant'],
     times: ['01:01', '02:00', '10:00', '08:00', '10:00', '08:00', '10:00', '09:27', '01:32'],
+    total: '60:00', start: '60 min', startWithoutGong: '59 min', noTimeLimit: false,
+    afterGong: { label: 'Settling on the breath', path: '/audio/body-scan/settle.mp3', seconds: 120 },
   },
   {
     name: 'Vipassana · 2 slow body scans · 60 min',
@@ -15,6 +19,8 @@ const bodyScans = [
     parts: ['Opening gong', 'Settling on the breath', 'Body scan 1 of 2', 'Silent practice', 'Body scan 2 of 2',
       'Silent practice', 'Closing chant'],
     times: ['01:01', '02:00', '15:00', '12:00', '15:00', '13:27', '01:32'],
+    total: '60:00', start: '60 min', startWithoutGong: '59 min', noTimeLimit: false,
+    afterGong: { label: 'Settling on the breath', path: '/audio/body-scan/settle.mp3', seconds: 120 },
   },
 ]
 
@@ -26,35 +32,36 @@ async function openGuided(page: Page) {
 
 test('the Guided tab lists every session and starts on three body scans', async ({ page }) => {
   const session = await openGuided(page)
-  await expect(session.locator('option')).toHaveText(bodyScans.map(entry => entry.name))
-  await expect(session.locator('option:checked')).toHaveText(bodyScans[0].name)
-  await expect(page.getByText(bodyScans[0].summary)).toBeVisible()
+  await expect(session.locator('option')).toHaveText(entries.map(entry => entry.name))
+  await expect(session.locator('option:checked')).toHaveText(entries[0].name)
+  await expect(page.getByText(entries[0].summary)).toBeVisible()
 })
 
-for (const entry of bodyScans) {
+for (const entry of entries) {
   test(`${entry.name}: fixed parts, gong choice and reload`, async ({ page }) => {
     const session = await openGuided(page)
     await session.selectOption({ label: entry.name })
     await expect(page.getByText(entry.summary)).toBeVisible()
+    await expect(page.getByText(NO_TIME_LIMIT)).toHaveCount(entry.noTimeLimit ? 1 : 0)
     await expect(page.getByLabel('Instructions', { exact: true })).toHaveCount(0)
     const start = page.getByRole('button', { name: /Start session/ })
-    await expect(start).toContainText('60 min')
+    await expect(start).toContainText(entry.start)
     const gong = page.getByLabel('Opening gong', { exact: true })
     await gong.selectOption('skip')
-    await expect(start).toContainText('59 min')
+    await expect(start).toContainText(entry.startWithoutGong)
     await gong.selectOption('play')
     await page.getByRole('button', { name: 'View session details' }).click()
     await expect(page.locator('.session-details dt')).toHaveText(entry.parts)
     await expect(page.locator('.session-details dd')).toHaveText(entry.times)
-    await expect(page.locator('.details-total')).toContainText('60:00')
+    await expect(page.locator('.details-total')).toContainText(entry.total)
     await page.getByRole('button', { name: 'Done', exact: true }).click()
     await page.reload()
     await expect(session.locator('option:checked')).toHaveText(entry.name)
     await expect(page.getByText(entry.summary)).toBeVisible()
-    await expect(start).toContainText('60 min')
+    await expect(start).toContainText(entry.start)
   })
 
-  test(`${entry.name}: the gong hands over to settling on the breath`, async ({ page }) => {
+  test(`${entry.name}: the gong hands over to ${entry.afterGong.label.toLowerCase()}`, async ({ page }) => {
     const session = await openGuided(page)
     await session.selectOption({ label: entry.name })
     await page.getByRole('button', { name: /Start session/ }).click()
@@ -62,12 +69,12 @@ for (const entry of bodyScans) {
     await expect(page.getByRole('heading', { name: 'Opening gong', exact: true })).toBeVisible()
     const progress = page.getByRole('progressbar', { name: 'Recording progress' })
     await expect.poll(async () => Number(await progress.getAttribute('value'))).toBeGreaterThan(0)
-    const settle = page.waitForRequest(request => new URL(request.url()).pathname === '/audio/body-scan/settle.mp3')
+    const next = page.waitForRequest(request => new URL(request.url()).pathname === entry.afterGong.path)
     await page.getByRole('button', { name: 'Skip recording' }).click()
-    await settle
-    await expect(page.getByRole('heading', { name: 'Settling on the breath', exact: true })).toBeVisible()
+    await next
+    await expect(page.getByRole('heading', { name: entry.afterGong.label, exact: true })).toBeVisible()
     await expect.poll(async () => Number(await progress.getAttribute('value'))).toBeGreaterThan(0)
-    expect(Number(await progress.getAttribute('max'))).toBeCloseTo(120, 0)
+    expect(Number(await progress.getAttribute('max'))).toBeCloseTo(entry.afterGong.seconds, 0)
     await page.getByRole('button', { name: 'End session' }).click()
     await expect(page.getByRole('button', { name: /Start session/ })).toBeVisible()
   })

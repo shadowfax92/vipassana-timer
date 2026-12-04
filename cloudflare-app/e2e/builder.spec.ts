@@ -303,3 +303,16 @@ test('the phone footer stays in reach over a long session; the Custom tab and de
   await page.setViewportSize({ width: 768, height: 1024 })
   await expect(page.locator('.setup-footer')).toHaveCSS('position', 'static')
 })
+
+test('on a short phone only Build your own pins the footer', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Guided', exact: true }).click()
+  const session = page.getByRole('combobox', { name: 'Guided session' })
+  for (const label of ['Vipassana · 2 slow body scans · 60 min', 'Vipassana · original sitting · 57 min']) {
+    await session.selectOption({ label })
+    await expect(page.locator('.setup-footer')).toHaveCSS('position', 'static')
+  }
+  await session.selectOption({ label: 'Build your own' })
+  await expect(page.locator('.setup-footer')).toHaveCSS('position', 'sticky')
+})

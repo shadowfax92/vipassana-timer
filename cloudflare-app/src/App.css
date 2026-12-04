@@ -242,15 +242,15 @@ select option { background: var(--surface); color: var(--text); }
 }
 /* A long built session scrolls under the phone footer, so Start stays in reach. */
 @media (max-width: 639.98px) {
-  .setup--guided .setup-footer { position: sticky; bottom: 0; margin-bottom: -24px; padding-bottom: 24px; background: var(--bg); }
-  .setup--guided .setup-footer::before {
+  .setup--built .setup-footer { position: sticky; bottom: 0; margin-bottom: -24px; padding-bottom: 24px; background: var(--bg); }
+  .setup--built .setup-footer::before {
     content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 32px;
     background: linear-gradient(transparent, var(--bg)); pointer-events: none;
   }
 }
 @media (max-width: 350px) {
   .app { padding: 20px 16px; }
-  .setup--guided .setup-footer { margin-bottom: -20px; padding-bottom: 20px; }
+  .setup--built .setup-footer { margin-bottom: -20px; padding-bottom: 20px; }
   .masthead h1 { font-size: 28px; }
   .dialog { padding: 20px; }
   .dialog--modal h2 { font-size: 22px; }

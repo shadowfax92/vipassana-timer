@@ -78,7 +78,7 @@ export function SessionSetup(props: SetupProps) {
   const isCustom = settings.mode === 'custom'
   const guided = selectedGuidedSession(settings)
   const customDuration = settings.totalMinutes !== 30 && settings.totalMinutes !== 60
-  return <main className={isCustom ? 'setup' : 'setup setup--guided'}>
+  return <main className={!isCustom && guided.id === BUILD_YOUR_OWN ? 'setup setup--built' : 'setup'}>
     <nav className="mode-tabs" aria-label="Session format">
       <button aria-pressed={isCustom} onClick={() => onChange({ mode: 'custom' })}>Custom</button>
       <button aria-pressed={!isCustom} onClick={() => onChange({ mode: 'guided' })}>Guided</button>

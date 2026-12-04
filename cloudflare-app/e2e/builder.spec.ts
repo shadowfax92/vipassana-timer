@@ -316,3 +316,13 @@ test('on a short phone only Build your own pins the footer', async ({ page }) =>
   await session.selectOption({ label: 'Build your own' })
   await expect(page.locator('.setup-footer')).toHaveCSS('position', 'sticky')
 })
+
+test('adding the 12th part by keyboard moves focus to Done', async ({ page }) => {
+  await openBuilder(page)
+  const dialog = await customize(page)
+  for (let part = 1; part <= 11; part++) await add(dialog, 'Silent practice')
+  await dialog.getByRole('group', { name: 'Add a part' }).getByRole('button', { name: 'Body scan · feet to head' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(handles(dialog)).toHaveCount(12)
+  await expect(dialog.getByRole('button', { name: 'Done', exact: true })).toBeFocused()
+})

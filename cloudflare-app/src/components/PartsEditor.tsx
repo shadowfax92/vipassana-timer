@@ -40,6 +40,7 @@ export function PartsEditor({ preferences, onChange, onClose }: {
   const [drag, setDrag] = useState<Drag & { offset: number; to: number } | null>(null)
   const list = useRef<HTMLOListElement>(null)
   const firstAdd = useRef<HTMLButtonElement>(null)
+  const done = useRef<HTMLButtonElement>(null)
   const pendingFocus = useRef<(() => HTMLElement | null | undefined) | null>(null)
   const addLabelId = useId()
   useLayoutEffect(() => {
@@ -123,15 +124,18 @@ export function PartsEditor({ preferences, onChange, onClose }: {
       <div className="add-parts" role="group" aria-labelledby={addLabelId}>
         <p id={addLabelId} className="supporting">Add a part</p>
         {ADDABLE.map((kind, index) => <button key={kind} ref={index === 0 ? firstAdd : undefined} className="add-part"
-          disabled={rows.length >= MAX_PARTS} onClick={() => setRows(previous => [...previous,
-            { key: nextKey.current++, part: kind === 'silence' ? { kind, minutes: NEW_SILENCE_MINUTES } : { kind } }])}>
+          disabled={rows.length >= MAX_PARTS} onClick={() => {
+            if (rows.length + 1 === MAX_PARTS) pendingFocus.current = () => done.current
+            setRows(previous => [...previous,
+              { key: nextKey.current++, part: kind === 'silence' ? { kind, minutes: NEW_SILENCE_MINUTES } : { kind } }])
+          }}>
           <Icon name="plus" size={16} />{PART_LABELS[kind]}
         </button>)}
         {rows.length >= MAX_PARTS && <p className="supporting">At most {MAX_PARTS} parts.</p>}
       </div>
       <div className="details-total"><span>Total duration</span><span>{totalSeconds === undefined ? '—' : formatCountdown(totalSeconds)}</span></div>
       {!result.ok && result.message && <p role="alert" className="validation-message">{result.message}</p>}
-      <button className="primary-button" onClick={() => { onChange({ builtSession: parts }); onClose() }}>Done</button>
+      <button ref={done} className="primary-button" onClick={() => { onChange({ builtSession: parts }); onClose() }}>Done</button>
     </Dialog>
     {otherFor && <MinutesDialog title={PART_LABELS.silence} help="1–180 minutes."
       minutes={otherFor.minutes} onDone={minutes => setMinutes(otherFor.key, minutes)} onClose={() => setOtherFor(null)} />}

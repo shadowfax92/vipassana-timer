@@ -21,6 +21,8 @@ async function customize(page: Page) {
 const add = (dialog: Locator, label: string) => dialog.getByRole('group', { name: 'Add a part' }).getByRole('button', { name: label, exact: true }).click()
 const handles = (dialog: Locator) => dialog.getByRole('button', { name: /^Move / })
 const order = (dialog: Locator) => handles(dialog).evaluateAll(elements => elements.map(element => element.getAttribute('aria-label')))
+const parts = (dialog: Locator) => dialog.locator('.part-row').evaluateAll(rows => rows.map(row =>
+  [row.querySelector('.part-label')!.textContent, row.querySelector('select')?.value].filter(Boolean).join(' ')))
 const minutes = (dialog: Locator, part: number) => dialog.getByRole('combobox', { name: new RegExp(`^Minutes of Silent practice, part ${part}$`) })
 
 async function buildExample(dialog: Locator) {
@@ -213,14 +215,16 @@ test('reorders by touch, without scrolling the sheet, which still scrolls elsewh
   await openBuilder(page)
   const dialog = await customize(page)
   await buildExample(dialog)
+  await minutes(dialog, 1).selectOption('5')
+  await minutes(dialog, 3).selectOption('15')
   for (let part = 5; part <= 9; part++) await add(dialog, 'Silent practice')
   const scrolled = () => dialog.evaluate(element => element.scrollTop)
   expect(await dialog.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
   const top = await scrolled()
   await touchDrag(page, handles(dialog).nth(0), 100, browserName)
   expect(await scrolled()).toBe(top)
-  expect((await order(dialog)).slice(0, 4)).toEqual(['Move Body scan · head to feet, part 1 of 9', 'Move Silent practice, part 2 of 9',
-    'Move Silent practice, part 3 of 9', 'Move Body scan · feet to head, part 4 of 9'])
+  expect((await parts(dialog)).slice(0, 4)).toEqual(['Body scan · head to feet', 'Silent practice 15', 'Silent practice 5',
+    'Body scan · feet to head'])
   await page.screenshot({ path: testInfo.outputPath('touch-dropped.png') })
   if (browserName === 'chromium') {
     await touchDrag(page, dialog.locator('.part-label').nth(4), -200, browserName)

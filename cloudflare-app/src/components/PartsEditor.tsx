@@ -14,12 +14,13 @@ const NEW_SILENCE_MINUTES = 10
 const ADDABLE: readonly PartKind[] = ['silence', 'scan-down', 'scan-up']
 
 interface Row { key: number; part: SessionPart }
-interface Drag { pointerId: number; from: number; startY: number; middles: number[]; height: number }
+interface Drag { pointerId: number; key: number; rows: readonly Row[]; middles: number[]; height: number; startY: number; clientY: number }
 
-function placeDrag(drag: Drag, clientY: number) {
-  const offset = clientY - drag.startY
-  const middle = drag.middles[drag.from] + offset
-  return { offset, to: drag.middles.filter((other, index) => index !== drag.from && other <= middle).length }
+function placeDrag(drag: Drag) {
+  const from = drag.rows.findIndex(row => row.key === drag.key)
+  const offset = drag.clientY - drag.startY
+  const middle = drag.middles[from] + offset
+  return { from, offset, height: drag.height, to: drag.middles.filter((other, index) => index !== from && other <= middle).length }
 }
 
 function moved<T>(items: readonly T[], from: number, to: number): T[] {
@@ -37,7 +38,7 @@ export function PartsEditor({ preferences, onChange, onClose }: {
   const [rows, setRows] = useState<Row[]>(() => preferences.builtSession.map((part, key) => ({ key, part })))
   const nextKey = useRef(rows.length)
   const [otherFor, setOtherFor] = useState<{ key: number; minutes: number } | null>(null)
-  const [drag, setDrag] = useState<Drag & { offset: number; to: number } | null>(null)
+  const [drag, setDrag] = useState<Drag | null>(null)
   const list = useRef<HTMLOListElement>(null)
   const firstAdd = useRef<HTMLButtonElement>(null)
   const done = useRef<HTMLButtonElement>(null)
@@ -57,35 +58,37 @@ export function PartsEditor({ preferences, onChange, onClose }: {
   }
   const setMinutes = (key: number, minutes: number) =>
     setRows(previous => previous.map(row => row.key === key ? { key, part: { kind: 'silence', minutes } } : row))
+  const active = drag?.rows === rows ? drag : null
+  const lifted = active && placeDrag(active)
   const offsetOf = (index: number) => {
-    if (!drag) return 0
-    if (index === drag.from) return drag.offset
-    if (drag.from < index && index <= drag.to) return -drag.height
-    if (drag.to <= index && index < drag.from) return drag.height
+    if (!lifted) return 0
+    if (index === lifted.from) return lifted.offset
+    if (lifted.from < index && index <= lifted.to) return -lifted.height
+    if (lifted.to <= index && index < lifted.from) return lifted.height
     return 0
   }
-  const startDrag = (event: PointerEvent<HTMLButtonElement>, from: number) => {
-    if (drag || (event.pointerType === 'mouse' && event.button !== 0)) return
+  const startDrag = (event: PointerEvent<HTMLButtonElement>, index: number) => {
+    if (active || (event.pointerType === 'mouse' && event.button !== 0)) return
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     const boxes = Array.from(list.current!.children, item => item.getBoundingClientRect())
-    setDrag({ pointerId: event.pointerId, from, startY: event.clientY, middles: boxes.map(box => box.top + box.height / 2),
-      height: boxes[from].height, offset: 0, to: from })
+    setDrag({ pointerId: event.pointerId, key: rows[index].key, rows, middles: boxes.map(box => box.top + box.height / 2),
+      height: boxes[index].height, startY: event.clientY, clientY: event.clientY })
   }
   const endDrag = (event: PointerEvent<HTMLButtonElement>, drop: boolean) => {
-    if (!drag || event.pointerId !== drag.pointerId) return
-    const { to } = placeDrag(drag, event.clientY)
-    if (drop && to !== drag.from) setRows(previous => moved(previous, drag.from, to))
+    if (event.pointerId !== drag?.pointerId) return
+    const end = drop && active && placeDrag({ ...active, clientY: event.clientY })
+    if (end && end.to !== end.from) setRows(moved(rows, end.from, end.to))
     setDrag(null)
   }
 
   return <>
     <Dialog title="Your session" onClose={onClose}>
-      {rows.length > 0 && <ol ref={list} className={`part-editor${drag ? ' part-editor--dragging' : ''}`}>
+      {rows.length > 0 && <ol ref={list} className={`part-editor${active ? ' part-editor--dragging' : ''}`}>
         {rows.map(({ key, part }, index) => {
           const { label, seconds } = resolved[index]
           const offset = offsetOf(index)
-          return <li key={key} data-key={key} className={drag?.from === index ? 'part-row part-row--lifted' : 'part-row'}
+          return <li key={key} data-key={key} className={active?.key === key ? 'part-row part-row--lifted' : 'part-row'}
             style={offset ? { transform: `translateY(${offset}px)` } : undefined}>
             <button className="icon-button remove-part" aria-label={`Remove ${label}, part ${index + 1}`} onClick={() => {
               focusLater(rows[index + 1]?.key ?? rows[index - 1]?.key, 'remove-part')
@@ -107,7 +110,7 @@ export function PartsEditor({ preferences, onChange, onClose }: {
             <button className="icon-button drag-handle" aria-label={`Move ${label}, part ${index + 1} of ${rows.length}`}
               onPointerDown={event => startDrag(event, index)}
               onPointerMove={event => {
-                if (drag && event.pointerId === drag.pointerId) setDrag({ ...drag, ...placeDrag(drag, event.clientY) })
+                if (active && event.pointerId === active.pointerId) setDrag({ ...active, clientY: event.clientY })
               }}
               onPointerUp={event => endDrag(event, true)} onPointerCancel={event => endDrag(event, false)}
               onKeyDown={event => {

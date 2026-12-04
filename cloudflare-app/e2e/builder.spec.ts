@@ -339,3 +339,17 @@ test('a drop exactly one row away lands the lifted part below the row it meets',
   await mouseDrag(page, handles(dialog).nth(3), -pitch)
   expect(await parts(dialog)).toEqual(['Body scan · head to feet', 'Silent practice 10', 'Silent practice 5', 'Body scan · feet to head'])
 })
+
+test('a drag stops without moving anything when the list changes under it', async ({ page }) => {
+  await openBuilder(page)
+  const dialog = await customize(page)
+  await buildExample(dialog)
+  await minutes(dialog, 3).selectOption('5')
+  const box = (await handles(dialog).nth(1).boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await dialog.getByRole('button', { name: 'Remove Silent practice, part 1' }).press('Enter')
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 2, { steps: 8 })
+  await page.mouse.up()
+  expect(await parts(dialog)).toEqual(['Body scan · head to feet', 'Silent practice 5', 'Body scan · feet to head'])
+})

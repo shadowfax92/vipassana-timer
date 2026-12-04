@@ -1,11 +1,13 @@
 import { useEffect, useId, useState } from 'react'
 import type { Preferences } from '../lib/preferences'
 import type { SessionPlan } from '../lib/sessionPlan'
-import { buildSessionPlan, MAX_MINUTES, MIN_MINUTES } from '../lib/sessionPlan'
-import { GUIDED_SESSIONS, selectedGuidedSession } from '../lib/guidedSessions'
+import { buildSessionPlan } from '../lib/sessionPlan'
+import { BUILD_YOUR_OWN, GUIDED_SESSIONS, resolveParts, selectedGuidedSession } from '../lib/guidedSessions'
 import { formatClock, formatCountdown, formatDuration, formatFinish, roundDurations } from '../lib/time'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
+import { MinutesDialog } from './MinutesDialog'
+import { PartsEditor } from './PartsEditor'
 
 interface SetupProps {
   preferences: Preferences
@@ -57,27 +59,11 @@ function AudioSettings({ preferences, onChange, onClose }: SetupProps & { onClos
   </Dialog>
 }
 
-function DurationPicker({ preferences, onChange, onClose }: SetupProps & { onClose: () => void }) {
-  const [value, setValue] = useState(String(preferences.totalMinutes))
-  const minutes = Number(value)
-  const valid = value !== '' && Number.isInteger(minutes) && minutes >= MIN_MINUTES && minutes <= MAX_MINUTES
-  return <Dialog title="Meditation duration" onClose={onClose}>
-    <form className="dialog-form" onSubmit={event => { event.preventDefault(); if (valid) { onChange({ totalMinutes: minutes }); onClose() } }}>
-      <label className="duration-entry">Minutes
-        <input autoFocus type="number" inputMode="numeric" min={MIN_MINUTES} max={MAX_MINUTES} step="1" required
-          value={value} onChange={event => setValue(event.target.value)} aria-describedby="duration-help" />
-      </label>
-      <p id="duration-help" className="supporting">1–180 minutes, including all selected audio and gongs.</p>
-      <button type="submit" className="primary-button" disabled={!valid}>Done</button>
-    </form>
-  </Dialog>
-}
-
 export function SessionSetup(props: SetupProps) {
   const { preferences: settings, onChange, onStart } = props
   // Focus each dialog trigger explicitly: Safari does not focus pointer-clicked
   // buttons, and dismissal must still return to the control that opened it.
-  const [panel, setPanel] = useState<'audio' | 'duration' | 'details' | null>(null)
+  const [panel, setPanel] = useState<'audio' | 'duration' | 'details' | 'parts' | null>(null)
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000)
@@ -87,11 +73,12 @@ export function SessionSetup(props: SetupProps) {
   }, [])
   const result = buildSessionPlan(settings)
   const plan = result.ok ? result.plan : null
+  const totalSeconds = result.ok ? result.plan.totalSeconds : result.totalSeconds
   const displayedDurations = plan ? roundDurations(plan.steps.map(step => step.durationSeconds)) : []
   const isCustom = settings.mode === 'custom'
   const guided = selectedGuidedSession(settings)
   const customDuration = settings.totalMinutes !== 30 && settings.totalMinutes !== 60
-  return <main className="setup">
+  return <main className={isCustom ? 'setup' : 'setup setup--guided'}>
     <nav className="mode-tabs" aria-label="Session format">
       <button aria-pressed={isCustom} onClick={() => onChange({ mode: 'custom' })}>Custom</button>
       <button aria-pressed={!isCustom} onClick={() => onChange({ mode: 'guided' })}>Guided</button>
@@ -131,20 +118,31 @@ export function SessionSetup(props: SetupProps) {
             <div className="guided-choice">
               <h2 id="guided-label">Guided session</h2>
               <div className="select-wrap">
-                <select aria-labelledby="guided-label" aria-describedby="guided-summary" value={guided.id} onChange={event => {
+                <select aria-labelledby="guided-label" aria-describedby={guided.id === BUILD_YOUR_OWN ? undefined : 'guided-summary'}
+                  value={guided.id} onChange={event => {
                   const session = GUIDED_SESSIONS.find(entry => entry.id === event.target.value)
                   if (session) onChange({ guidedSession: session.id })
                 }}>
                   {GUIDED_SESSIONS.map(session => <option key={session.id} value={session.id}>{session.name}</option>)}
                 </select><Icon name="down" size={16} />
               </div>
-              <p id="guided-summary" className="supporting">{guided.summary}</p>
+              {guided.id !== BUILD_YOUR_OWN && <p id="guided-summary" className="supporting">{guided.summary}</p>}
             </div>
             <PlaySelect label="Opening gong" enabled={settings.enableGong} onChange={enableGong => onChange({ enableGong })} />
-            {guided.note && <p className="supporting">{guided.note}</p>}
+            {guided.id === BUILD_YOUR_OWN ? <div className="built-session">
+              <button className="built-summary" onClick={event => { event.currentTarget.focus(); setPanel('parts') }} aria-haspopup="dialog">
+                <span className="setting-line"><span>Your session</span><span className="trailing-action">Customize <Icon name="down" size={16} /></span></span>
+              </button>
+              {settings.builtSession.length ? <ol className="part-list">
+                {resolveParts(settings.builtSession).map(({ label, seconds }, index) => <li key={index}>
+                  <span className="part-number" aria-hidden="true">{index + 1}</span>
+                  <span className="part-label">{label}</span><span className="part-minutes">{formatDuration(seconds)}</span>
+                </li>)}
+              </ol> : <p className="supporting">Nothing here yet. Tap Customize to add silence and body scans.</p>}
+            </div> : guided.note && <p className="supporting">{guided.note}</p>}
           </section>
         </>}
-        {!result.ok && <p role="alert" className="validation-message">{result.message}</p>}
+        {!result.ok && result.message && <p role="alert" className="validation-message">{result.message}</p>}
       </div>
       <div className="setup-footer">
         <div className="finish-preview">
@@ -153,12 +151,14 @@ export function SessionSetup(props: SetupProps) {
         </div>
         <button className="details-button" disabled={!plan} onClick={event => { event.currentTarget.focus(); setPanel('details') }}>View session details <Icon name="info" size={17} /></button>
         <button className="primary-button start-button" disabled={!plan} onClick={event => { event.currentTarget.focus(); if (plan) onStart(plan) }}>
-          <span>Start session</span><span>{plan ? formatDuration(plan.totalSeconds) : settings.totalMinutes + ' min'}</span>
+          <span>Start session</span><span>{totalSeconds !== undefined ? formatDuration(totalSeconds) : isCustom ? settings.totalMinutes + ' min' : ''}</span>
         </button>
       </div>
     </div>
     {panel === 'audio' && <AudioSettings {...props} onClose={() => setPanel(null)} />}
-    {panel === 'duration' && <DurationPicker {...props} onClose={() => setPanel(null)} />}
+    {panel === 'duration' && <MinutesDialog title="Meditation duration" help="1–180 minutes, including all selected audio and gongs."
+      minutes={settings.totalMinutes} onDone={totalMinutes => onChange({ totalMinutes })} onClose={() => setPanel(null)} />}
+    {panel === 'parts' && <PartsEditor preferences={settings} onChange={onChange} onClose={() => setPanel(null)} />}
     {panel === 'details' && plan && <Dialog title={isCustom ? 'Your ' + settings.totalMinutes + ' minutes' : 'Your guided sitting'} onClose={() => setPanel(null)}>
       <dl className="session-details">{plan.steps.map((step, index) => <div key={step.id}><dt>{step.type === 'timer' ? 'Silent practice' : step.label}</dt><dd>{formatCountdown(displayedDurations[index])}</dd></div>)}</dl>
       <div className="details-total"><span>Total duration</span><span>{formatCountdown(plan.totalSeconds)}</span></div>

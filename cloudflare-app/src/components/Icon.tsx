@@ -5,6 +5,10 @@ const paths = {
   down: ['M6 9l6 6l6 -6'],
   close: ['M18 6l-12 12', 'M6 6l12 12'],
   info: ['M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0', 'M12 9h.01', 'M11 12h1v4h1'],
+  check: ['M5 12l5 5l10 -10'],
+  plus: ['M12 5l0 14', 'M5 12l14 0'],
+  'circle-minus': ['M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', 'M9 12l6 0'],
+  'menu-2': ['M4 6l16 0', 'M4 12l16 0', 'M4 18l16 0'],
 }
 export function Icon({ name, size = 20 }: { name: keyof typeof paths; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import './App.css'
 import type { SessionPlan } from './lib/sessionPlan'
+import { outlineProgress } from './lib/sessionPlan'
 import { usePreferences } from './hooks/usePreferences'
 import { useSessionEngine } from './hooks/useSessionEngine'
 import { Icon } from './components/Icon'
@@ -14,6 +15,7 @@ function App() {
   const { preferences, updatePreferences } = usePreferences()
   const engine = useSessionEngine()
   const [pendingPlan, setPendingPlan] = useState<SessionPlan | null>(null)
+  const [activePlan, setActivePlan] = useState<SessionPlan | null>(null)
   const [preparing, setPreparing] = useState(false)
   useEffect(() => {
     // Safari can carry a focus ring through scripted dialog focus after a tap.
@@ -39,6 +41,7 @@ function App() {
   const begin = async (plan: SessionPlan) => {
     // The engine owns audio, wake locks and timing. This local state only guards
     // the Start UI during its existing asynchronous preparation.
+    setActivePlan(plan)
     setPreparing(true)
     try { await engine.startSession(plan.steps) }
     finally { setPreparing(false) }
@@ -60,7 +63,8 @@ function App() {
     {engine.status === 'idle' && !preparing && <SessionSetup preferences={preferences} onChange={updatePreferences} onStart={start} />}
     {engine.status === 'idle' && preparing && <main className="session"><div className="session-center"><p role="status">Preparing audio…</p></div></main>}
     {engine.status === 'active' && <SessionActive label={engine.currentStep?.label ?? ''} timeRemaining={engine.timeRemaining}
-      progress={engine.progress} showProgressBar={engine.currentStep?.type === 'audio'} onSkip={engine.skip} onStop={engine.stopSession} />}
+      progress={engine.progress} showProgressBar={engine.currentStep?.type === 'audio'} onSkip={engine.skip} onStop={engine.stopSession}
+      outline={activePlan?.outline && outlineProgress(activePlan, engine.currentStep?.id)} />}
     {engine.status === 'complete' && <SessionComplete onNewSession={engine.stopSession} />}
     {engine.status === 'error' && <SessionError message={engine.errorMessage} onDismiss={engine.stopSession} />}
     {pendingPlan && <StartReminder onClose={() => setPendingPlan(null)} onConfirm={hide => {

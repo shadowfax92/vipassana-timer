@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyScanSession, GUIDED_SESSIONS, selectedGuidedSession } from '../src/lib/guidedSessions'
+import { bodyScanSession, builtSessionFlow, GUIDED_SESSIONS, selectedGuidedSession, THREE_BODY_SCANS } from '../src/lib/guidedSessions'
 import type { GuidedSession, GuidedSessionId } from '../src/lib/guidedSessions'
 import { defaultPreferences } from '../src/lib/preferences'
 import { buildSessionPlan } from '../src/lib/sessionPlan'
@@ -31,47 +31,63 @@ function shown(plan: SessionPlan) {
 }
 
 describe('guided sessions', () => {
-  it('lists the body scans first and starts on three scans', () => {
+  it('lists two slow scans first, then the original sitting, then Build your own, and starts on two slow scans', () => {
     expect(GUIDED_SESSIONS.map(session => session.name)).toEqual([
-      'Vipassana · 3 body scans · 60 min', 'Vipassana · 2 slow body scans · 60 min', 'Vipassana · original sitting · 57 min',
+      'Vipassana · 2 slow body scans · 60 min', 'Vipassana · original sitting · 57 min', 'Build your own',
     ])
-    expect(defaultPreferences().guidedSession).toBe('three-body-scans')
-    expect(selectedGuidedSession(defaultPreferences()).summary).toBe('Three guided scans, with silence after each.')
+    expect(defaultPreferences().guidedSession).toBe('two-slow-body-scans')
+    expect(selectedGuidedSession(defaultPreferences())).toMatchObject({ summary: 'Two slow guided scans, with silence after each.' })
+  })
+
+  it('keeps three body scans out of the menu', () => {
+    expect(GUIDED_SESSIONS.map(session => session.id)).not.toContain('three-body-scans')
+    expect(selectedGuidedSession({ guidedSession: 'three-body-scans' }).id).toBe('two-slow-body-scans')
   })
 
   it.each([
     {
-      id: 'three-body-scans' as const,
+      id: 'three-body-scans' as const, sessions: [THREE_BODY_SCANS],
       rows: ['Opening gong 01:01', 'Settling on the breath 02:00', 'Body scan 1 of 3 10:00', 'Silent practice 08:00',
         'Body scan 2 of 3 10:00', 'Silent practice 08:00', 'Body scan 3 of 3 10:00', 'Silent practice 09:27', 'Closing chant 01:32'],
       sources: ['/audio/gong.mp3', '/audio/body-scan/settle.mp3', '/audio/body-scan/scan-first-10min.mp3', undefined,
         '/audio/body-scan/scan-again-10min.mp3', undefined, '/audio/body-scan/scan-again-10min.mp3', undefined, '/audio/outro-fade-in.mp3'],
     },
     {
-      id: 'two-slow-body-scans' as const,
-      rows: ['Opening gong 01:01', 'Settling on the breath 02:00', 'Body scan 1 of 2 15:00', 'Silent practice 12:00',
-        'Body scan 2 of 2 15:00', 'Silent practice 13:27', 'Closing chant 01:32'],
-      sources: ['/audio/gong.mp3', '/audio/body-scan/settle.mp3', '/audio/body-scan/scan-first-15min.mp3', undefined,
-        '/audio/body-scan/scan-again-15min.mp3', undefined, '/audio/outro-fade-in.mp3'],
+      id: 'two-slow-body-scans' as const, sessions: GUIDED_SESSIONS,
+      rows: ['Opening gong 01:01', 'Settling on the breath 02:00', 'Body scan 1 of 2 20:00', 'Silent practice 07:00',
+        'Body scan 2 of 2 20:00', 'Silent practice 08:27', 'Closing chant 01:32'],
+      sources: ['/audio/gong.mp3', '/audio/body-scan/settle.mp3', '/audio/body-scan/scan-first-20min.mp3', undefined,
+        '/audio/body-scan/scan-again-20min.mp3', undefined, '/audio/outro-fade-in.mp3'],
     },
-  ])('$id plays its parts in order and lasts 60:00', ({ id, rows, sources }) => {
-    const plan = guidedPlan(id)
+  ])('$id plays its parts in order and lasts 60:00', ({ id, sessions, rows, sources }) => {
+    const plan = guidedPlan(id, { sessions })
     expect(plan.totalSeconds).toBe(3600)
     expect(shown(plan)).toEqual({ rows, total: '60:00', start: '60 min' })
     expect(plan.steps.map(step => step.audioSrc)).toEqual(sources)
   })
 
-  it.each(['three-body-scans', 'two-slow-body-scans'] as const)('%s adds no player fade to the scans, whose recordings carry their own', id => {
-    const scans = guidedPlan(id).steps.filter(step => step.id.startsWith('scan_'))
+  const bodyScanHours = [
+    { id: 'three-body-scans' as const, sessions: [THREE_BODY_SCANS] },
+    { id: 'two-slow-body-scans' as const, sessions: GUIDED_SESSIONS },
+  ]
+
+  it.each(bodyScanHours)('$id adds no player fade to the scans, whose recordings carry their own', ({ id, sessions }) => {
+    const scans = guidedPlan(id, { sessions }).steps.filter(step => step.id.startsWith('scan_'))
     expect(scans.length).toBeGreaterThan(1)
     for (const step of scans) expect(step.fadeInSeconds).toBeUndefined()
   })
 
-  it.each(['three-body-scans', 'two-slow-body-scans'] as const)('%s lasts 59:00 with the gong skipped', id => {
-    const plan = guidedPlan(id, { enableGong: false })
+  it.each(bodyScanHours)('$id lasts 59:00 with the gong skipped', ({ id, sessions }) => {
+    const plan = guidedPlan(id, { enableGong: false, sessions })
     expect(plan.steps[0].label).toBe('Settling on the breath')
     expect(plan.totalSeconds).toBe(3540)
     expect(shown(plan)).toMatchObject({ total: '59:00', start: '59 min' })
+  })
+
+  it('two slow scans sit 7:00 after the first scan and fill the hour after the second', () => {
+    const silences = guidedPlan('two-slow-body-scans').steps.filter(step => step.type === 'timer')
+    expect(silences[0].durationSeconds).toBe(420)
+    expect(silences[1].durationSeconds).toBeCloseTo(507.1, 1)
   })
 
   it('still lasts 60:00 when the parts run slightly long', () => {
@@ -86,15 +102,16 @@ describe('guided sessions', () => {
   })
 
   it('gives every step of every flow its own id', () => {
-    const flows = [CUSTOM_FLOW, ...GUIDED_SESSIONS.map(session => session.flow), madeUpScans(600).flow]
+    const flows = [CUSTOM_FLOW, THREE_BODY_SCANS.flow, ...GUIDED_SESSIONS.flatMap(session => 'flow' in session ? [session.flow] : []),
+      madeUpScans(600).flow, builtSessionFlow([{ kind: 'silence', minutes: 5 }, { kind: 'scan-down' }, { kind: 'scan-down' }, { kind: 'scan-up' }])]
     for (const flow of flows) expect(new Set(flow.map(step => step.id)).size).toBe(flow.length)
   })
 
   it('falls back to the first entry when the saved one is not offered', () => {
-    const offered = GUIDED_SESSIONS.filter(session => session.id !== 'two-slow-body-scans')
-    expect(selectedGuidedSession({ guidedSession: 'two-slow-body-scans' }, offered).id).toBe(offered[0].id)
+    const offered = [THREE_BODY_SCANS, ...GUIDED_SESSIONS.filter(session => session.id !== 'two-slow-body-scans')]
+    expect(selectedGuidedSession({ guidedSession: 'two-slow-body-scans' }, offered).id).toBe('three-body-scans')
     expect(guidedPlan('two-slow-body-scans', { sessions: offered }).steps.map(step => step.id))
-      .toEqual(offered[0].flow.map(step => step.id))
+      .toEqual(THREE_BODY_SCANS.flow.map(step => step.id))
   })
 
   it('plays the whole original sitting after the gong, named by the recording alone', () => {

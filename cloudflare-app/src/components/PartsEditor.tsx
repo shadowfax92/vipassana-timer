@@ -19,7 +19,7 @@ interface Drag { pointerId: number; from: number; startY: number; middles: numbe
 function placeDrag(drag: Drag, clientY: number) {
   const offset = clientY - drag.startY
   const middle = drag.middles[drag.from] + offset
-  return { offset, to: drag.middles.filter((other, index) => index !== drag.from && other < middle).length }
+  return { offset, to: drag.middles.filter((other, index) => index !== drag.from && other <= middle).length }
 }
 
 function moved<T>(items: readonly T[], from: number, to: number): T[] {

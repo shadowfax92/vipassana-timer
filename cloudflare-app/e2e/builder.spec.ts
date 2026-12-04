@@ -326,3 +326,16 @@ test('adding the 12th part by keyboard moves focus to Done', async ({ page }) =>
   await expect(handles(dialog)).toHaveCount(12)
   await expect(dialog.getByRole('button', { name: 'Done', exact: true })).toBeFocused()
 })
+
+test('a drop exactly one row away lands the lifted part below the row it meets', async ({ page }) => {
+  await openBuilder(page)
+  const dialog = await customize(page)
+  await buildExample(dialog)
+  await minutes(dialog, 3).selectOption('5')
+  const rows = dialog.locator('.part-row')
+  const pitch = (await rows.nth(1).boundingBox())!.y - (await rows.nth(0).boundingBox())!.y
+  await mouseDrag(page, handles(dialog).nth(0), pitch)
+  expect(await parts(dialog)).toEqual(['Body scan · head to feet', 'Silent practice 10', 'Silent practice 5', 'Body scan · feet to head'])
+  await mouseDrag(page, handles(dialog).nth(3), -pitch)
+  expect(await parts(dialog)).toEqual(['Body scan · head to feet', 'Silent practice 10', 'Silent practice 5', 'Body scan · feet to head'])
+})

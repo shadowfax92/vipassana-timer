@@ -64,7 +64,7 @@ export function PartsEditor({ preferences, onChange, onClose }: {
     return 0
   }
   const startDrag = (event: PointerEvent<HTMLButtonElement>, from: number) => {
-    if (event.pointerType === 'mouse' && event.button !== 0) return
+    if (drag || (event.pointerType === 'mouse' && event.button !== 0)) return
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     const boxes = Array.from(list.current!.children, item => item.getBoundingClientRect())

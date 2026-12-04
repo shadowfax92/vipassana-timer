@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import { MAX_PARTS, PART_LABELS, resolveParts } from '../lib/guidedSessions'
 import type { PartKind, SessionPart } from '../lib/guidedSessions'
@@ -12,16 +12,24 @@ import { MinutesDialog } from './MinutesDialog'
 const QUICK_MINUTES = [5, 10, 15, 20]
 const NEW_SILENCE_MINUTES = 10
 const ADDABLE: readonly PartKind[] = ['silence', 'scan-down', 'scan-up']
+const EDGE = 48
+const MAX_STEP = 16
 
 interface Row { key: number; part: SessionPart }
-interface Drag { pointerId: number; key: number; rows: readonly Row[]; middles: number[]; height: number; startY: number; clientY: number }
+interface Drag {
+  pointerId: number; key: number; rows: readonly Row[]; middles: number[]; height: number
+  startY: number; clientY: number; startScroll: number; scroll: number
+}
 
 function placeDrag(drag: Drag) {
+  const { middles, height } = drag
   const from = drag.rows.findIndex(row => row.key === drag.key)
-  const offset = drag.clientY - drag.startY
-  const middle = drag.middles[from] + offset
-  return { from, offset, height: drag.height, to: drag.middles.filter((other, index) => index !== from && other <= middle).length }
+  const middle = Math.min(Math.max(middles[from] + drag.clientY - drag.startY + drag.scroll - drag.startScroll,
+    middles[0] - height / 2), middles[middles.length - 1] + height / 2)
+  return { from, height, offset: middle - middles[from], to: middles.filter((other, index) => index !== from && other <= middle).length }
 }
+
+const edgeStep = (distance: number) => Math.ceil(Math.min(Math.max(EDGE - distance, 0), EDGE) / EDGE * MAX_STEP)
 
 function moved<T>(items: readonly T[], from: number, to: number): T[] {
   const next = items.slice()
@@ -60,6 +68,16 @@ export function PartsEditor({ preferences, onChange, onClose }: {
     setRows(previous => previous.map(row => row.key === key ? { key, part: { kind: 'silence', minutes } } : row))
   const active = drag?.rows === rows ? drag : null
   const lifted = active && placeDrag(active)
+  useEffect(() => {
+    if (!active) return
+    const sheet = list.current!.closest('dialog')!
+    const follow = () => setDrag(previous => previous && { ...previous, scroll: sheet.scrollTop })
+    const { top, bottom } = sheet.getBoundingClientRect()
+    const step = edgeStep(bottom - active.clientY) - edgeStep(active.clientY - top)
+    let frame = step && requestAnimationFrame(function scroll() { sheet.scrollTop += step; frame = requestAnimationFrame(scroll) })
+    sheet.addEventListener('scroll', follow)
+    return () => { cancelAnimationFrame(frame); sheet.removeEventListener('scroll', follow) }
+  }, [active])
   const offsetOf = (index: number) => {
     if (!lifted) return 0
     if (index === lifted.from) return lifted.offset
@@ -72,12 +90,13 @@ export function PartsEditor({ preferences, onChange, onClose }: {
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     const boxes = Array.from(list.current!.children, item => item.getBoundingClientRect())
+    const scroll = event.currentTarget.closest('dialog')!.scrollTop
     setDrag({ pointerId: event.pointerId, key: rows[index].key, rows, middles: boxes.map(box => box.top + box.height / 2),
-      height: boxes[index].height, startY: event.clientY, clientY: event.clientY })
+      height: boxes[index].height, startY: event.clientY, clientY: event.clientY, startScroll: scroll, scroll })
   }
   const endDrag = (event: PointerEvent<HTMLButtonElement>, drop: boolean) => {
     if (event.pointerId !== drag?.pointerId) return
-    const end = drop && active && placeDrag({ ...active, clientY: event.clientY })
+    const end = drop && active && placeDrag({ ...active, clientY: event.clientY, scroll: event.currentTarget.closest('dialog')!.scrollTop })
     if (end && end.to !== end.from) setRows(moved(rows, end.from, end.to))
     setDrag(null)
   }

@@ -33,37 +33,37 @@ async function buildExample(dialog: Locator) {
 }
 
 /** Chromium takes real touches; Playwright has no touch move for WebKit, so it gets touch pointer events. */
-async function touchDrag(page: Page, handle: Locator, dy: number, browserName: string) {
+async function touchDrag(page: Page, handle: Locator, dy: number, browserName: string, held = async () => {}) {
   const box = (await handle.boundingBox())!
   const x = box.x + box.width / 2
   const y = box.y + box.height / 2
+  const path = Array.from({ length: 8 }, (_, step) => y + dy * (step + 1) / 8)
   if (browserName === 'chromium') {
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-    for (let step = 1; step <= 8; step++) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + dy * step / 8 }] })
-    }
+    for (const clientY of path) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: clientY }] })
+    await held()
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     return
   }
-  await handle.evaluate(async (element, { x, y, dy }) => {
-    const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
-    const fire = async (type: string, clientY: number) => {
+  const fire = (events: [string, number][]) => handle.evaluate(async (element, { x, events }) => {
+    for (const [type, clientY] of events) {
       element.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: x, clientY,
         bubbles: true, cancelable: true }))
-      await frame()
+      await new Promise(resolve => requestAnimationFrame(resolve))
     }
-    await fire('pointerdown', y)
-    for (let step = 1; step <= 8; step++) await fire('pointermove', y + dy * step / 8)
-    await fire('pointerup', y + dy)
-  }, { x, y, dy })
+  }, { x, events })
+  await fire([['pointerdown', y], ...path.map(clientY => ['pointermove', clientY] as [string, number])])
+  await held()
+  await fire([['pointerup', y + dy]])
 }
 
-async function mouseDrag(page: Page, handle: Locator, dy: number) {
+async function mouseDrag(page: Page, handle: Locator, dy: number, held = async () => {}) {
   const box = (await handle.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + dy, { steps: 8 })
+  await held()
   await page.mouse.up()
 }
 
@@ -353,3 +353,30 @@ test('a drag stops without moving anything when the list changes under it', asyn
   await page.mouse.up()
   expect(await parts(dialog)).toEqual(['Body scan · head to feet', 'Silent practice 5', 'Body scan · feet to head'])
 })
+
+for (const input of ['mouse', 'touch'] as const) {
+  test(`on a short phone, a ${input} drag held at the sheet's bottom edge scrolls it and drops part 1 last`, async ({ browser, browserName }) => {
+    const context = await browser.newContext({ hasTouch: input === 'touch', viewport: { width: 320, height: 568 } })
+    const page = await context.newPage()
+    await openBuilder(page)
+    const dialog = await customize(page)
+    await add(dialog, 'Body scan · head to feet')
+    for (let part = 2; part <= 12; part++) await add(dialog, 'Silent practice')
+    await dialog.evaluate(element => element.scrollTo(0, 0))
+    const handle = handles(dialog).nth(0)
+    const box = (await handle.boundingBox())!
+    const sheet = (await dialog.boundingBox())!
+    const dy = sheet.y + sheet.height - 12 - (box.y + box.height / 2)
+    const held = () => expect.poll(() => dialog.evaluate(element => element.scrollHeight - element.clientHeight - element.scrollTop))
+      .toBeLessThan(1)
+    if (input === 'mouse') await mouseDrag(page, handle, dy, held)
+    else await touchDrag(page, handle, dy, browserName, held)
+    expect(await parts(dialog)).toEqual([...Array(11).fill('Silent practice 10'), 'Body scan · head to feet'])
+    expect(await dialog.evaluate(async element => {
+      element.scrollTo(0, 0)
+      for (let frame = 0; frame < 10; frame++) await new Promise(resolve => requestAnimationFrame(resolve))
+      return element.scrollTop
+    })).toBe(0)
+    await context.close()
+  })
+}

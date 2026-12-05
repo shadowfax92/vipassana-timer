@@ -103,7 +103,9 @@ describe('guided sessions', () => {
 
   it('gives every step of every flow its own id', () => {
     const flows = [CUSTOM_FLOW, THREE_BODY_SCANS.flow, ...GUIDED_SESSIONS.flatMap(session => 'flow' in session ? [session.flow] : []),
-      madeUpScans(600).flow, builtSessionFlow([{ kind: 'silence', minutes: 5 }, { kind: 'scan-down' }, { kind: 'scan-down' }, { kind: 'scan-up' }])]
+      madeUpScans(600).flow, builtSessionFlow([{ kind: 'silence', minutes: 5 },
+        { kind: 'scan-down', minutes: 20 }, { kind: 'scan-down', minutes: 10 }, { kind: 'scan-up', minutes: 10 }],
+      { enableOpeningPrayer: true, enableClosingPrayer: true })]
     for (const flow of flows) expect(new Set(flow.map(step => step.id)).size).toBe(flow.length)
   })
 

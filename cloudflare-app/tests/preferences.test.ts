@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { defaultPreferences, preferencesCookie, readPreferences, PREFERENCES_COOKIE } from '../src/lib/preferences'
 import { buildSessionPlan } from '../src/lib/sessionPlan'
+import { formatCountdown } from '../src/lib/time'
 
 describe('browser preferences', () => {
   it('round trips every saved choice in one cookie', () => {
     const saved = { ...defaultPreferences('light'), totalMinutes: 45, enableMetta: true,
       hideStartReminder: true, enableGong: false, enableInstructions: false,
       customInstructionType: 'anapana' as const, introDuration: 'none' as const, guidedSession: 'build-your-own' as const,
-      builtSession: [{ kind: 'silence' as const, minutes: 10 }, { kind: 'scan-down' as const }, { kind: 'silence' as const, minutes: 180 },
-        { kind: 'scan-up' as const }] }
+      builtSession: [{ kind: 'silence' as const, minutes: 10 }, { kind: 'scan-down' as const, minutes: 10 as const },
+        { kind: 'silence' as const, minutes: 180 }, { kind: 'scan-up' as const, minutes: 20 as const }],
+      enableOpeningPrayer: true, enableClosingPrayer: true }
     const cookie = preferencesCookie(saved, true)
     expect(readPreferences('other=1; ' + cookie)).toEqual(saved)
     expect(cookie).toContain('SameSite=Lax; Secure')
@@ -43,8 +45,21 @@ describe('browser preferences', () => {
     expect(withParts([
       { kind: 'silence', minutes: 0 }, { kind: 'silence', minutes: 181 }, { kind: 'silence', minutes: 10.5 }, { kind: 'silence', minutes: '10' },
       { kind: 'silence' }, { kind: 'scan-sideways' }, null, 'scan-up', [], { kind: 'scan-up' }, { kind: 'silence', minutes: 180 },
-      { kind: 'silence', minutes: 1 }, { kind: 'scan-down', minutes: 5 },
-    ])).toEqual([{ kind: 'scan-up' }, { kind: 'silence', minutes: 180 }, { kind: 'silence', minutes: 1 }, { kind: 'scan-down' }])
+      { kind: 'silence', minutes: 1 }, { kind: 'scan-down', minutes: 5 }, { kind: 'scan-down', minutes: 15 },
+      { kind: 'scan-up', minutes: '10' }, { kind: 'scan-up', minutes: null }, { kind: 'scan-down', minutes: 10 },
+    ])).toEqual([{ kind: 'scan-up', minutes: 20 }, { kind: 'silence', minutes: 180 }, { kind: 'silence', minutes: 1 },
+      { kind: 'scan-down', minutes: 10 }])
+  })
+  it('reads a session saved before scan lengths and prayers as 20-minute scans with no prayers, playing as before', () => {
+    const preferences = readPreferences(PREFERENCES_COOKIE + '=' + encodeURIComponent(JSON.stringify({
+      version: 1, mode: 'guided', guidedSession: 'build-your-own',
+      builtSession: [{ kind: 'silence', minutes: 10 }, { kind: 'scan-down' }, { kind: 'silence', minutes: 5 }, { kind: 'scan-up' }],
+    })))
+    expect(preferences).toMatchObject({ enableOpeningPrayer: false, enableClosingPrayer: false, builtSession: [
+      { kind: 'silence', minutes: 10 }, { kind: 'scan-down', minutes: 20 }, { kind: 'silence', minutes: 5 }, { kind: 'scan-up', minutes: 20 }] })
+    const result = buildSessionPlan(preferences)
+    expect(result.ok && result.plan.steps.map(step => step.id)).toEqual(['gong', 'part_1', 'part_2', 'part_3', 'part_4', 'closing'])
+    expect(result.ok && formatCountdown(result.plan.totalSeconds)).toBe('57:33')
   })
   it('keeps at most 12 parts', () => {
     const parts = Array.from({ length: 14 }, (_, index) => ({ kind: 'silence', minutes: index + 1 }))
@@ -60,7 +75,7 @@ describe('browser preferences', () => {
   it('validates fields individually and never trusts truthy consent', () => {
     const cookie = PREFERENCES_COOKIE + '=' + encodeURIComponent(JSON.stringify({
       version: 1, totalMinutes: -5, theme: 'pink', hideStartReminder: 'true', enableGong: false, introDuration: '2min',
-      guidedSession: 'anapana-60',
+      guidedSession: 'anapana-60', enableOpeningPrayer: 'true', enableClosingPrayer: 1,
     }))
     expect(readPreferences(cookie)).toEqual({ ...defaultPreferences(), enableGong: false })
   })

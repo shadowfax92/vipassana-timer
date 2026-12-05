@@ -24,7 +24,9 @@ interface BuiltSession {
 }
 export type GuidedSession = RecordedSession | BuiltSession
 
-export type SessionPart = { kind: 'silence'; minutes: number } | { kind: 'scan-down' } | { kind: 'scan-up' }
+export const SCAN_MINUTES = [10, 20] as const
+export type ScanMinutes = typeof SCAN_MINUTES[number]
+export type SessionPart = { kind: 'silence'; minutes: number } | { kind: 'scan-down' | 'scan-up'; minutes: ScanMinutes }
 export type PartKind = SessionPart['kind']
 export const PART_LABELS: Record<PartKind, string> = {
   silence: 'Silent practice', 'scan-down': 'Body scan · head to feet', 'scan-up': 'Body scan · feet to head',
@@ -112,14 +114,25 @@ export interface ResolvedPart {
   recording?: Recording
 }
 
+type ScanKind = Exclude<PartKind, 'silence'>
+const SCAN_RECORDINGS: Record<ScanKind, Record<ScanMinutes, Record<'first' | 'again', Recording>>> = {
+  'scan-down': {
+    10: { first: audioCatalog.bodyScanDownFirst10, again: audioCatalog.bodyScanDownAgain10 },
+    20: { first: audioCatalog.bodyScanFirst20, again: audioCatalog.bodyScanAgain20 },
+  },
+  'scan-up': {
+    10: { first: audioCatalog.bodyScanUp10, again: audioCatalog.bodyScanUp10 },
+    20: { first: audioCatalog.bodyScanUp20, again: audioCatalog.bodyScanUp20 },
+  },
+}
+
 /** The first head-to-feet scan plays the first recording; later ones assume an earlier scan. */
 export function resolveParts(parts: readonly SessionPart[]): ResolvedPart[] {
   let scannedDown = false
   return parts.map(part => {
     const label = PART_LABELS[part.kind]
     if (part.kind === 'silence') return { label, seconds: part.minutes * 60 }
-    const recording = part.kind === 'scan-up' ? audioCatalog.bodyScanUp20
-      : scannedDown ? audioCatalog.bodyScanAgain20 : audioCatalog.bodyScanFirst20
+    const recording = SCAN_RECORDINGS[part.kind][part.minutes][scannedDown ? 'again' : 'first']
     if (part.kind === 'scan-down') scannedDown = true
     return { label, seconds: recording.durationSeconds, recording }
   })
@@ -129,11 +142,20 @@ export function partStepId(index: number): string {
   return `part_${index + 1}`
 }
 
-export function builtSessionFlow(parts: readonly SessionPart[]): FlowStep[] {
+const openingPrayer = recordingStep('opening_prayer', 'Opening prayer', audioCatalog.openingPrayer)
+const closingPrayer: FlowStep = {
+  id: 'closing_prayer', label: 'Closing prayer', type: 'audio', fadeInAudioSrc: audioCatalog.closingPrayerFadeIn.audioSrc,
+  resolve: () => ({ enabled: true, audioSrc: audioCatalog.closingPrayer.audioSrc }),
+}
+
+export function builtSessionFlow(parts: readonly SessionPart[],
+  { enableOpeningPrayer, enableClosingPrayer }: Pick<Preferences, 'enableOpeningPrayer' | 'enableClosingPrayer'>): FlowStep[] {
   return [
     openingGong,
+    ...enableOpeningPrayer ? [openingPrayer] : [],
     ...resolveParts(parts).map(({ label, seconds, recording }, index) => recording
       ? recordingStep(partStepId(index), label, recording) : silenceStep(partStepId(index), () => seconds)),
+    ...enableClosingPrayer ? [closingPrayer] : [],
     closingChant,
   ]
 }

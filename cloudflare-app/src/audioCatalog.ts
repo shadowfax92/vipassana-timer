@@ -90,10 +90,40 @@ export const audioCatalog = {
     "durationSeconds": 1200,
     "sha256": "9521458f9d1b74a0a63c5294e59843b36ed377872b863bf9b0040c0dff1d3593"
   },
+  "bodyScanDownFirst10": {
+    "audioSrc": "/audio/body-scan/scan-down-first-10min.mp3",
+    "durationSeconds": 600,
+    "sha256": "206451c627a5897311cb25d4525d5762bd4d4d85089498209b0f4140b6539652"
+  },
+  "bodyScanDownAgain10": {
+    "audioSrc": "/audio/body-scan/scan-down-again-10min.mp3",
+    "durationSeconds": 600,
+    "sha256": "82d6f335e89be778e910e24dae2fba3438b92e1c3635c9e304ab0eae7939726c"
+  },
+  "bodyScanUp10": {
+    "audioSrc": "/audio/body-scan/scan-up-10min.mp3",
+    "durationSeconds": 600,
+    "sha256": "f56a153f3a3c1bee3c151c852408042e05ef706f979c82a2fe2342f3dadc3543"
+  },
   "bodyScanUp20": {
-    "audioSrc": "/audio/body-scan/scan-up-20min.mp3",
+    "audioSrc": "/audio/body-scan/scan-up-20min-v2.mp3",
     "durationSeconds": 1200,
-    "sha256": "2ee6b284e4505200d00c0a9f54ffd10ad1ddff834b88e0128925618fac3bf51d"
+    "sha256": "673d491b4b32425b2dbe93b9e70db9f2230e48c7ab409cd7f701444c2fe2599a"
+  },
+  "openingPrayer": {
+    "audioSrc": "/audio/chanting/opening-prayer.mp3",
+    "durationSeconds": 177.64,
+    "sha256": "fe678a61ff4bdf096fe3211eb2e3de0fc02d83cd299515c376d8dc177b4c025c"
+  },
+  "closingPrayer": {
+    "audioSrc": "/audio/chanting/closing-prayer.mp3",
+    "durationSeconds": 169.42,
+    "sha256": "1d03e220e3d2e7e6b92653f367c91bcf0333cabf6d619286db686a74cc593f37"
+  },
+  "closingPrayerFadeIn": {
+    "audioSrc": "/audio/chanting/closing-prayer-fade-in.mp3",
+    "durationSeconds": 169.42,
+    "sha256": "6daffc483a1272a19ea753128ed0a56b545a08192e8e789a2fbfff359b495882"
   },
   "originalSitting": {
     "audioSrc": "/audio/guided/vipassana-iphone-sitting.mp3",

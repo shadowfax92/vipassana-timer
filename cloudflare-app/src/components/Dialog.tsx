@@ -5,7 +5,8 @@ import { Icon } from './Icon'
 /**
  * One modal seam for setup sheets and the start reminder. Native dialog owns
  * background inertness; this module owns keyboard wrapping, scroll locking and
- * restoring the trigger on dismissal. Only one dialog is mounted at a time.
+ * restoring the trigger on dismissal. A second dialog may open above the first:
+ * mount it as a sibling, never a child, so only its own handlers run.
  */
 export function Dialog({ title, kind = 'sheet', descriptionId, onClose, children }: {
   title: string

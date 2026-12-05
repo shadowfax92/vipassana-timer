@@ -6,20 +6,11 @@ const ESTIMATE = 'The finish time is an estimate.'
 
 const entries = [
   {
-    name: 'Vipassana · 3 body scans · 60 min',
-    summary: 'Three guided scans, with silence after each.',
-    parts: ['Opening gong', 'Settling on the breath', 'Body scan 1 of 3', 'Silent practice', 'Body scan 2 of 3',
-      'Silent practice', 'Body scan 3 of 3', 'Silent practice', 'Closing chant'],
-    times: ['01:01', '02:00', '10:00', '08:00', '10:00', '08:00', '10:00', '09:27', '01:32'],
-    total: '60:00', start: '60 min', startWithoutGong: '59 min', noTimeLimit: false, detailsNote: ESTIMATE,
-    afterGong: { label: 'Settling on the breath', path: '/audio/body-scan/settle.mp3', seconds: 120 },
-  },
-  {
     name: 'Vipassana · 2 slow body scans · 60 min',
     summary: 'Two slow guided scans, with silence after each.',
     parts: ['Opening gong', 'Settling on the breath', 'Body scan 1 of 2', 'Silent practice', 'Body scan 2 of 2',
       'Silent practice', 'Closing chant'],
-    times: ['01:01', '02:00', '15:00', '12:00', '15:00', '13:27', '01:32'],
+    times: ['01:01', '02:00', '20:00', '07:00', '20:00', '08:27', '01:32'],
     total: '60:00', start: '60 min', startWithoutGong: '59 min', noTimeLimit: false, detailsNote: ESTIMATE,
     afterGong: { label: 'Settling on the breath', path: '/audio/body-scan/settle.mp3', seconds: 120 },
   },
@@ -40,9 +31,10 @@ async function openGuided(page: Page) {
   return page.getByRole('combobox', { name: 'Guided session' })
 }
 
-test('the Guided tab lists every session and starts on three body scans', async ({ page }) => {
+test('the Guided tab lists every session, then Build your own, and starts on two slow body scans', async ({ page }) => {
   const session = await openGuided(page)
-  await expect(session.locator('option')).toHaveText(entries.map(entry => entry.name))
+  await expect(session.locator('option')).toHaveText([...entries.map(entry => entry.name), 'Build your own'])
+  await expect(session.locator('option', { hasText: '3 body scans' })).toHaveCount(0)
   await expect(session.locator('option:checked')).toHaveText(entries[0].name)
   await expect(page.getByText(entries[0].summary)).toBeVisible()
 })

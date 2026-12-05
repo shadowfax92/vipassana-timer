@@ -117,6 +117,37 @@ select option { background: var(--surface); color: var(--text); }
 .guided-options { gap: 20px; padding: 20px 0; }
 .guided-choice { display: flex; flex-direction: column; gap: 8px; }
 .guided-choice .select-wrap { width: 100%; }
+.built-session { display: flex; flex-direction: column; }
+.built-summary { width: 100%; padding: 0; border: 0; background: transparent; text-align: left; }
+.built-summary .setting-line { width: 100%; }
+.part-list, .part-editor { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.part-list li { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 16px; line-height: 24px; }
+.part-number { display: flex; width: 20px; flex-shrink: 0; color: var(--muted); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.part-label { flex: 1; min-width: 0; }
+.part-minutes { flex-shrink: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+.part-row { position: relative; display: flex; align-items: center; gap: 8px; min-height: 48px; background: var(--surface); font-size: 16px; line-height: 24px; }
+.part-row .remove-part { margin-left: -11px; }
+.part-row .part-minutes { width: 84px; text-align: right; }
+.part-row .part-length { padding-right: 22px; }
+.part-row select { padding-right: 22px; text-align: right; text-align-last: right; font-variant-numeric: tabular-nums; }
+.drag-handle { margin-right: -12px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.part-editor--dragging .part-row { transition: transform .15s ease; }
+.part-editor--dragging .part-row--lifted {
+  z-index: 1; margin-inline: -8px; padding-inline: 8px; border-radius: 8px; background: var(--subtle);
+  box-shadow: 0 0 0 1px var(--border), 0 10px 24px #00000073; transition: none;
+}
+.part-row--lifted .drag-handle { color: var(--accent); cursor: grabbing; }
+.add-parts { display: flex; flex-direction: column; gap: 8px; }
+.add-part {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 12px;
+  border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--muted); font-size: 15px; line-height: 20px;
+}
+.dialog .validation-message { margin-top: 0; }
+.session-parts { width: 100%; padding-top: 12px; border-top: 1px solid var(--line); }
+.session-parts li { min-height: 28px; font-size: 14px; line-height: 20px; color: var(--muted); }
+.session-parts .part-minutes { color: inherit; }
+.session-parts .part-done { opacity: .7; }
+.session-parts .part-current, .session-parts .part-current .part-number { color: var(--accent); font-weight: 500; }
 .session { flex: 1; display: flex; flex-direction: column; }
 .session-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 48px 0; }
 .phase-indicator { color: var(--accent); font-size: 22px; line-height: 30px; font-weight: 400; text-align: center; }
@@ -177,7 +208,7 @@ select option { background: var(--surface); color: var(--text); }
   .session-center { padding-block: clamp(24px, 6vh, 64px); }
   .time-display { font-size: clamp(82px, 9vw, 112px); line-height: 1.2; }
   .session-footer { width: min(100%, 360px); margin-inline: auto; }
-  .audio-progress { max-width: 440px; }
+  .audio-progress, .session-parts { max-width: 440px; }
   .complete { width: min(100%, 480px); min-height: min(480px, calc(100dvh - 220px)); margin-inline: auto; padding-block: 32px; }
 }
 
@@ -209,13 +240,25 @@ select option { background: var(--surface); color: var(--text); }
 @media (max-height: 540px) {
   .dialog { padding-block: 16px; max-height: calc(100dvh - 24px); }
 }
+/* A long built session scrolls under the phone footer, so Start stays in reach. */
+@media (max-width: 639.98px) {
+  .setup--built .setup-footer { position: sticky; bottom: 0; margin-bottom: -24px; padding-bottom: 24px; background: var(--bg); }
+  .setup--built .setup-footer::before {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 32px;
+    background: linear-gradient(transparent, var(--bg)); pointer-events: none;
+  }
+}
 @media (max-width: 350px) {
   .app { padding: 20px 16px; }
+  .setup--built .setup-footer { margin-bottom: -20px; padding-bottom: 20px; }
   .masthead h1 { font-size: 28px; }
   .dialog { padding: 20px; }
   .dialog--modal h2 { font-size: 22px; }
   .finish-preview time { font-size: 22px; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
+  .part-editor--dragging .part-row { transition: none; }
+}
 
 .audio-progress { width: 100%; height: 4px; accent-color: var(--accent); }

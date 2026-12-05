@@ -1,7 +1,7 @@
 import { audioCatalog } from '../audioCatalog'
 import { CUSTOM_FLOW, resolveSessionSteps } from '../phases/registry'
 import type { SessionStep, SessionMode, Metadata } from '../types'
-import { GUIDED_SESSIONS, selectedGuidedSession } from './guidedSessions'
+import { BUILD_YOUR_OWN, builtSessionFlow, GUIDED_SESSIONS, partStepId, selectedGuidedSession } from './guidedSessions'
 import type { GuidedSession } from './guidedSessions'
 import type { Preferences } from './preferences'
 import { roundToMicroseconds } from './time'
@@ -20,8 +20,12 @@ export interface SessionPlan {
   mode: SessionMode
   steps: PlannedStep[]
   totalSeconds: number
+  /** Step ids of the owner's parts in a built session, in order. */
+  outline?: readonly string[]
 }
-export type PlanResult = { ok: true; plan: SessionPlan } | { ok: false; message: string }
+/** A refusal without a message has nothing to correct: the built session is empty. */
+export type PlanResult = { ok: true; plan: SessionPlan } | { ok: false; message?: string; totalSeconds?: number }
+export const TOO_LONG_MESSAGE = `Your session is longer than ${MAX_MINUTES} minutes. Remove a part or shorten a silence.`
 
 /**
  * Adapts the total selected in the UI to the player's existing silent-minutes
@@ -30,7 +34,10 @@ export type PlanResult = { ok: true; plan: SessionPlan } | { ok: false; message:
  */
 export function buildSessionPlan(settings: Preferences, sessions: readonly GuidedSession[] = GUIDED_SESSIONS): PlanResult {
   const guided = settings.mode === 'guided'
-  const flow = guided ? selectedGuidedSession(settings, sessions).flow : CUSTOM_FLOW
+  const session = guided ? selectedGuidedSession(settings, sessions) : null
+  const built = session?.id === BUILD_YOUR_OWN
+  if (built && !settings.builtSession.length) return { ok: false }
+  const flow = !session ? CUSTOM_FLOW : session.id === BUILD_YOUR_OWN ? builtSessionFlow(settings.builtSession) : session.flow
   const steps = resolveSessionSteps(flow, { ...settings, meditationMinutes: 0 }, metadata)
   const measured: PlannedStep[] = []
   for (const step of steps) {
@@ -45,7 +52,10 @@ export function buildSessionPlan(settings: Preferences, sessions: readonly Guide
     if (measured.some(step => step.durationSeconds <= 0)) {
       return { ok: false, message: 'These recordings are longer than this session. Choose another session.' }
     }
-    return { ok: true, plan: { mode: 'guided', steps: measured, totalSeconds: roundToMicroseconds(sumDuration(measured)) } }
+    const totalSeconds = roundToMicroseconds(sumDuration(measured))
+    if (!built) return { ok: true, plan: { mode: 'guided', steps: measured, totalSeconds } }
+    if (Math.ceil(totalSeconds / 60) > MAX_MINUTES) return { ok: false, message: TOO_LONG_MESSAGE, totalSeconds }
+    return { ok: true, plan: { mode: 'guided', steps: measured, totalSeconds, outline: settings.builtSession.map((_, index) => partStepId(index)) } }
   }
   const audioSeconds = sumDuration(measured)
   if (!Number.isInteger(settings.totalMinutes) || settings.totalMinutes < MIN_MINUTES || settings.totalMinutes > MAX_MINUTES) {
@@ -63,4 +73,14 @@ export function buildSessionPlan(settings: Preferences, sessions: readonly Guide
 
 export function sumDuration(steps: readonly PlannedStep[]): number {
   return steps.reduce((sum, step) => sum + step.durationSeconds, 0)
+}
+
+export type PartState = 'done' | 'current' | 'upcoming'
+export function outlineProgress({ steps, outline = [] }: SessionPlan, currentStepId: string | undefined) {
+  const at = steps.findIndex(step => step.id === currentStepId)
+  return outline.map(id => {
+    const index = steps.findIndex(step => step.id === id)
+    const state: PartState = index < at ? 'done' : index === at ? 'current' : 'upcoming'
+    return { label: steps[index].label, seconds: steps[index].durationSeconds, state }
+  })
 }

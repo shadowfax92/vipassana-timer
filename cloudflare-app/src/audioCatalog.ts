@@ -80,6 +80,21 @@ export const audioCatalog = {
     "durationSeconds": 900,
     "sha256": "f6bf7541b1bf4b72141cd7823a3bed5060fc50d707fb97410dfc7c38524203d5"
   },
+  "bodyScanFirst20": {
+    "audioSrc": "/audio/body-scan/scan-first-20min.mp3",
+    "durationSeconds": 1200,
+    "sha256": "ef4639794de2be7c976280040d40b5a0f95f21bb6d0fbc38d8b1a470f7433b8a"
+  },
+  "bodyScanAgain20": {
+    "audioSrc": "/audio/body-scan/scan-again-20min.mp3",
+    "durationSeconds": 1200,
+    "sha256": "9521458f9d1b74a0a63c5294e59843b36ed377872b863bf9b0040c0dff1d3593"
+  },
+  "bodyScanUp20": {
+    "audioSrc": "/audio/body-scan/scan-up-20min.mp3",
+    "durationSeconds": 1200,
+    "sha256": "2ee6b284e4505200d00c0a9f54ffd10ad1ddff834b88e0128925618fac3bf51d"
+  },
   "originalSitting": {
     "audioSrc": "/audio/guided/vipassana-iphone-sitting.mp3",
     "durationSeconds": 3419.15,

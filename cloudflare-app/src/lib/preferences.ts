@@ -1,8 +1,8 @@
 import type { SessionConfig } from '../types'
 
 export type Theme = 'light' | 'dark'
-import { GUIDED_SESSIONS } from './guidedSessions'
-import type { GuidedSessionId } from './guidedSessions'
+import { GUIDED_SESSIONS, MAX_PARTS } from './guidedSessions'
+import type { GuidedSessionId, SessionPart } from './guidedSessions'
 import { MAX_MINUTES, MIN_MINUTES } from './sessionPlan'
 
 export const PREFERENCES_COOKIE = 'daily_vipassana_preferences'
@@ -12,6 +12,7 @@ export interface Preferences extends Omit<SessionConfig, 'meditationMinutes' | '
   introDuration: 'default' | 'none'
   outroDuration: 'default' | 'none'
   guidedSession: GuidedSessionId
+  builtSession: SessionPart[]
   version: 1
   theme: Theme
   hideStartReminder: boolean
@@ -22,7 +23,7 @@ export function defaultPreferences(theme: Theme = 'dark'): Preferences {
     enableGong: true, enableInstructions: true, enableMetta: false,
     customInstructionType: 'vipassana',
     introDuration: 'default', outroDuration: 'default',
-    guidedSession: GUIDED_SESSIONS[0].id, theme, hideStartReminder: false,
+    guidedSession: GUIDED_SESSIONS[0].id, builtSession: [], theme, hideStartReminder: false,
   }
 }
 /** Cookie contents are untrusted and may outlive the code that wrote them. */
@@ -48,10 +49,22 @@ export function readPreferences(cookie: string, theme: Theme = 'dark'): Preferen
       introDuration: record.introDuration === 'none' ? 'none' : 'default',
       outroDuration: record.outroDuration === 'none' ? 'none' : 'default',
       guidedSession: GUIDED_SESSIONS.find(session => session.id === record.guidedSession)?.id ?? defaults.guidedSession,
+      builtSession: readParts(record.builtSession),
       theme: record.theme === 'light' || record.theme === 'dark' ? record.theme : theme,
       hideStartReminder: record.hideStartReminder === true,
     }
   } catch { return defaults }
+}
+function readParts(value: unknown): SessionPart[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((entry: unknown): SessionPart[] => {
+    if (!entry || typeof entry !== 'object') return []
+    const { kind, minutes } = entry as Record<string, unknown>
+    if (kind === 'scan-down' || kind === 'scan-up') return [{ kind }]
+    if (kind === 'silence' && typeof minutes === 'number' && Number.isInteger(minutes)
+      && minutes >= MIN_MINUTES && minutes <= MAX_MINUTES) return [{ kind, minutes }]
+    return []
+  }).slice(0, MAX_PARTS)
 }
 export function preferencesCookie(preferences: Preferences, secure: boolean): string {
   return `${PREFERENCES_COOKIE}=${encodeURIComponent(JSON.stringify(preferences))}; Path=/; Max-Age=31536000; SameSite=Lax${secure ? '; Secure' : ''}`

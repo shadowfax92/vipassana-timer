@@ -1,16 +1,17 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
-import { MAX_PARTS, PART_LABELS, resolveParts } from '../lib/guidedSessions'
-import type { PartKind, SessionPart } from '../lib/guidedSessions'
+import { MAX_PARTS, PART_LABELS, SCAN_MINUTES } from '../lib/guidedSessions'
+import type { PartKind, ScanMinutes, SessionPart } from '../lib/guidedSessions'
 import type { Preferences } from '../lib/preferences'
 import { buildSessionPlan } from '../lib/sessionPlan'
-import { formatCountdown, formatDuration } from '../lib/time'
+import { formatCountdown } from '../lib/time'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 import { MinutesDialog } from './MinutesDialog'
 
 const QUICK_MINUTES = [5, 10, 15, 20]
 const NEW_SILENCE_MINUTES = 10
+const NEW_SCAN_MINUTES: ScanMinutes = 20
 const ADDABLE: readonly PartKind[] = ['silence', 'scan-down', 'scan-up']
 const EDGE = 48
 const MAX_STEP = 16
@@ -57,15 +58,13 @@ export function PartsEditor({ preferences, onChange, onClose }: {
     pendingFocus.current = null
   })
   const parts = rows.map(row => row.part)
-  const resolved = resolveParts(parts)
   const result = buildSessionPlan({ ...preferences, builtSession: parts })
   const totalSeconds = result.ok ? result.plan.totalSeconds : result.totalSeconds
   const focusLater = (key: number | undefined, control: 'remove-part' | 'drag-handle') => {
     pendingFocus.current = () => key === undefined ? firstAdd.current
       : list.current?.querySelector<HTMLElement>(`[data-key="${key}"] .${control}`)
   }
-  const setMinutes = (key: number, minutes: number) =>
-    setRows(previous => previous.map(row => row.key === key ? { key, part: { kind: 'silence', minutes } } : row))
+  const setPart = (key: number, part: SessionPart) => setRows(previous => previous.map(row => row.key === key ? { key, part } : row))
   const active = drag?.rows === rows ? drag : null
   const lifted = active && placeDrag(active)
   useEffect(() => {
@@ -105,7 +104,7 @@ export function PartsEditor({ preferences, onChange, onClose }: {
     <Dialog title="Your session" onClose={onClose}>
       {rows.length > 0 && <ol ref={list} className={`part-editor${active ? ' part-editor--dragging' : ''}`}>
         {rows.map(({ key, part }, index) => {
-          const { label, seconds } = resolved[index]
+          const label = PART_LABELS[part.kind]
           const offset = offsetOf(index)
           return <li key={key} data-key={key} className={active?.key === key ? 'part-row part-row--lifted' : 'part-row'}
             style={offset ? { transform: `translateY(${offset}px)` } : undefined}>
@@ -118,14 +117,19 @@ export function PartsEditor({ preferences, onChange, onClose }: {
               ? <div className="plain-select select-wrap part-minutes">
                 <select aria-label={`Minutes of ${label}, part ${index + 1}`} value={part.minutes} onChange={event => {
                   if (event.target.value === 'other') setOtherFor({ key, minutes: part.minutes })
-                  else setMinutes(key, Number(event.target.value))
+                  else setPart(key, { kind: 'silence', minutes: Number(event.target.value) })
                 }}>
                   {[...QUICK_MINUTES, ...QUICK_MINUTES.includes(part.minutes) ? [] : [part.minutes]]
                     .map(minutes => <option key={minutes} value={minutes}>{minutes} min</option>)}
                   <option value="other">Other…</option>
                 </select><Icon name="down" size={16} />
               </div>
-              : <span className="part-minutes part-length">{formatDuration(seconds)}</span>}
+              : <div className="plain-select select-wrap part-minutes">
+                <select aria-label={`Minutes of ${label}, part ${index + 1}`} value={part.minutes}
+                  onChange={event => setPart(key, { kind: part.kind, minutes: SCAN_MINUTES[event.target.selectedIndex] })}>
+                  {SCAN_MINUTES.map(minutes => <option key={minutes} value={minutes}>{minutes} min</option>)}
+                </select><Icon name="down" size={16} />
+              </div>}
             <button className="icon-button drag-handle" aria-label={`Move ${label}, part ${index + 1} of ${rows.length}`}
               onPointerDown={event => startDrag(event, index)}
               onPointerMove={event => {
@@ -149,7 +153,7 @@ export function PartsEditor({ preferences, onChange, onClose }: {
           disabled={rows.length >= MAX_PARTS} onClick={() => {
             if (rows.length + 1 === MAX_PARTS) pendingFocus.current = () => done.current
             setRows(previous => [...previous,
-              { key: nextKey.current++, part: kind === 'silence' ? { kind, minutes: NEW_SILENCE_MINUTES } : { kind } }])
+              { key: nextKey.current++, part: kind === 'silence' ? { kind, minutes: NEW_SILENCE_MINUTES } : { kind, minutes: NEW_SCAN_MINUTES } }])
           }}>
           <Icon name="plus" size={16} />{PART_LABELS[kind]}
         </button>)}
@@ -160,6 +164,6 @@ export function PartsEditor({ preferences, onChange, onClose }: {
       <button ref={done} className="primary-button" onClick={() => { onChange({ builtSession: parts }); onClose() }}>Done</button>
     </Dialog>
     {otherFor && <MinutesDialog title={PART_LABELS.silence} help="1–180 minutes."
-      minutes={otherFor.minutes} onDone={minutes => setMinutes(otherFor.key, minutes)} onClose={() => setOtherFor(null)} />}
+      minutes={otherFor.minutes} onDone={minutes => setPart(otherFor.key, { kind: 'silence', minutes })} onClose={() => setOtherFor(null)} />}
   </>
 }

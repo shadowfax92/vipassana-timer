@@ -37,7 +37,7 @@ export function buildSessionPlan(settings: Preferences, sessions: readonly Guide
   const session = guided ? selectedGuidedSession(settings, sessions) : null
   const built = session?.id === BUILD_YOUR_OWN
   if (built && !settings.builtSession.length) return { ok: false }
-  const flow = !session ? CUSTOM_FLOW : session.id === BUILD_YOUR_OWN ? builtSessionFlow(settings.builtSession) : session.flow
+  const flow = !session ? CUSTOM_FLOW : session.id === BUILD_YOUR_OWN ? builtSessionFlow(settings.builtSession, settings) : session.flow
   const steps = resolveSessionSteps(flow, { ...settings, meditationMinutes: 0 }, metadata)
   const measured: PlannedStep[] = []
   for (const step of steps) {

@@ -23,7 +23,7 @@ const handles = (dialog: Locator) => dialog.getByRole('button', { name: /^Move /
 const order = (dialog: Locator) => handles(dialog).evaluateAll(elements => elements.map(element => element.getAttribute('aria-label')))
 const parts = (dialog: Locator) => dialog.locator('.part-row').evaluateAll(rows => rows.map(row =>
   [row.querySelector('.part-label')!.textContent, row.querySelector('select')?.value].filter(Boolean).join(' ')))
-const minutes = (dialog: Locator, part: number) => dialog.getByRole('combobox', { name: new RegExp(`^Minutes of Silent practice, part ${part}$`) })
+const minutes = (dialog: Locator, part: number) => dialog.getByRole('combobox', { name: new RegExp(`^Minutes of .+, part ${part}$`) })
 
 async function buildExample(dialog: Locator) {
   await add(dialog, 'Silent practice')
@@ -98,7 +98,8 @@ for (const viewport of viewports) {
     await add(dialog, 'Body scan · feet to head')
     expect(await order(dialog)).toEqual(['Move Silent practice, part 1 of 4', 'Move Body scan · head to feet, part 2 of 4',
       'Move Silent practice, part 3 of 4', 'Move Body scan · feet to head, part 4 of 4'])
-    await expect(dialog.locator('.part-length')).toHaveText(['20 min', '20 min'])
+    await expect(dialog.getByRole('combobox', { name: 'Minutes of Body scan · head to feet, part 2' })).toHaveValue('20')
+    await expect(dialog.getByRole('combobox', { name: 'Minutes of Body scan · feet to head, part 4' })).toHaveValue('20')
     await expect(dialog.locator('.details-total')).toHaveText('Total duration62:33')
     await page.screenshot({ path: testInfo.outputPath('editor-four.png') })
     await dialog.getByRole('button', { name: 'Done', exact: true }).click()
@@ -223,14 +224,60 @@ test('reorders by touch, without scrolling the sheet, which still scrolls elsewh
   const top = await scrolled()
   await touchDrag(page, handles(dialog).nth(0), 100, browserName)
   expect(await scrolled()).toBe(top)
-  expect((await parts(dialog)).slice(0, 4)).toEqual(['Body scan · head to feet', 'Silent practice 15', 'Silent practice 5',
-    'Body scan · feet to head'])
+  expect((await parts(dialog)).slice(0, 4)).toEqual(['Body scan · head to feet 20', 'Silent practice 15', 'Silent practice 5',
+    'Body scan · feet to head 20'])
   await page.screenshot({ path: testInfo.outputPath('touch-dropped.png') })
   if (browserName === 'chromium') {
     await touchDrag(page, dialog.locator('.part-label').nth(4), -200, browserName)
     await expect.poll(scrolled).toBeGreaterThan(top)
   }
   await context.close()
+})
+
+test('a scan can be 10 minutes and both prayers can play; both are kept after a reload', async ({ page }) => {
+  await openBuilder(page)
+  for (const label of ['Opening prayer', 'Closing prayer']) await expect(page.getByLabel(label, { exact: true })).toHaveValue('skip')
+  const dialog = await customize(page)
+  await buildExample(dialog)
+  await minutes(dialog, 3).selectOption('5')
+  await expect(dialog.locator('.details-total')).toHaveText('Total duration57:33')
+  await expect(minutes(dialog, 2).locator('option')).toHaveText(['10 min', '20 min'])
+  await minutes(dialog, 2).selectOption('10')
+  await expect(dialog.locator('.details-total')).toHaveText('Total duration47:33')
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(page.locator('.built-session .part-minutes')).toHaveText(['10 min', '10 min', '5 min', '20 min'])
+  await expect(page.getByRole('button', { name: /Start session/ })).toContainText('48 min')
+
+  await page.getByLabel('Opening prayer', { exact: true }).selectOption('play')
+  await page.getByLabel('Closing prayer', { exact: true }).selectOption('play')
+  await expect(page.getByRole('button', { name: /Start session/ })).toContainText('54 min')
+  await page.reload()
+  for (const label of ['Opening prayer', 'Closing prayer']) await expect(page.getByLabel(label, { exact: true })).toHaveValue('play')
+  await expect(page.locator('.built-session .part-minutes')).toHaveText(['10 min', '10 min', '5 min', '20 min'])
+  await page.getByRole('button', { name: 'View session details' }).click()
+  await expect(page.locator('.session-details dt')).toHaveText(['Opening gong', 'Opening prayer', 'Silent practice',
+    'Body scan · head to feet', 'Silent practice', 'Body scan · feet to head', 'Closing prayer', 'Closing chant'])
+  await expect(page.locator('.session-details dd')).toHaveText(['01:01', '02:57', '10:00', '10:00', '05:00', '20:00', '02:50', '01:32'])
+  await expect(page.locator('.details-total')).toContainText('53:20')
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+
+  await page.getByRole('button', { name: /Start session/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Start session', exact: true }).click()
+  const progress = page.getByRole('progressbar', { name: 'Recording progress' })
+  const playing = () => expect.poll(async () => Number(await progress.getAttribute('value'))).toBeGreaterThan(0)
+  await expect(page.getByRole('heading', { name: 'Opening gong', exact: true })).toBeVisible()
+  await playing()
+  await page.getByRole('button', { name: 'Skip recording' }).click()
+  await expect(page.getByRole('heading', { name: 'Opening prayer', exact: true })).toBeVisible()
+  const parts = page.getByRole('list', { name: 'Your session' }).getByRole('listitem')
+  await expect(parts).toHaveText([/Silent practice10 min$/, /Body scan · head to feet10 min$/, /Silent practice5 min$/,
+    /Body scan · feet to head20 min$/])
+  await expect(parts.and(page.locator('[aria-current="step"]'))).toHaveCount(0)
+  await playing()
+  await page.getByRole('button', { name: 'End session' }).click()
+
+  await page.getByRole('combobox', { name: 'Guided session' }).selectOption({ label: 'Vipassana · 2 slow body scans · 60 min' })
+  await expect(page.getByLabel('Opening prayer', { exact: true })).toHaveCount(0)
 })
 
 test('the ✕ and Escape discard the draft; Done keeps it', async ({ page }) => {
@@ -335,9 +382,9 @@ test('a drop exactly one row away lands the lifted part below the row it meets',
   const rows = dialog.locator('.part-row')
   const pitch = (await rows.nth(1).boundingBox())!.y - (await rows.nth(0).boundingBox())!.y
   await mouseDrag(page, handles(dialog).nth(0), pitch)
-  expect(await parts(dialog)).toEqual(['Body scan · head to feet', 'Silent practice 10', 'Silent practice 5', 'Body scan · feet to head'])
+  expect(await parts(dialog)).toEqual(['Body scan · head to feet 20', 'Silent practice 10', 'Silent practice 5', 'Body scan · feet to head 20'])
   await mouseDrag(page, handles(dialog).nth(3), -pitch)
-  expect(await parts(dialog)).toEqual(['Body scan · head to feet', 'Silent practice 10', 'Silent practice 5', 'Body scan · feet to head'])
+  expect(await parts(dialog)).toEqual(['Body scan · head to feet 20', 'Silent practice 10', 'Silent practice 5', 'Body scan · feet to head 20'])
 })
 
 test('a drag stops without moving anything when the list changes under it', async ({ page }) => {
@@ -351,7 +398,7 @@ test('a drag stops without moving anything when the list changes under it', asyn
   await dialog.getByRole('button', { name: 'Remove Silent practice, part 1' }).press('Enter')
   await page.mouse.move(box.x + box.width / 2, box.y + box.height * 2, { steps: 8 })
   await page.mouse.up()
-  expect(await parts(dialog)).toEqual(['Body scan · head to feet', 'Silent practice 5', 'Body scan · feet to head'])
+  expect(await parts(dialog)).toEqual(['Body scan · head to feet 20', 'Silent practice 5', 'Body scan · feet to head 20'])
 })
 
 for (const input of ['mouse', 'touch'] as const) {
@@ -371,7 +418,7 @@ for (const input of ['mouse', 'touch'] as const) {
       .toBeLessThan(1)
     if (input === 'mouse') await mouseDrag(page, handle, dy, held)
     else await touchDrag(page, handle, dy, browserName, held)
-    expect(await parts(dialog)).toEqual([...Array(11).fill('Silent practice 10'), 'Body scan · head to feet'])
+    expect(await parts(dialog)).toEqual([...Array(11).fill('Silent practice 10'), 'Body scan · head to feet 20'])
     expect(await dialog.evaluate(async element => {
       element.scrollTo(0, 0)
       for (let frame = 0; frame < 10; frame++) await new Promise(resolve => requestAnimationFrame(resolve))

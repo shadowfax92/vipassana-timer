@@ -128,7 +128,15 @@ export function SessionSetup(props: SetupProps) {
               </div>
               {guided.id !== BUILD_YOUR_OWN && <p id="guided-summary" className="supporting">{guided.summary}</p>}
             </div>
-            <PlaySelect label="Opening gong" enabled={settings.enableGong} onChange={enableGong => onChange({ enableGong })} />
+            <div className="audio-options">
+              <PlaySelect label="Opening gong" enabled={settings.enableGong} onChange={enableGong => onChange({ enableGong })} />
+              {guided.id === BUILD_YOUR_OWN && <>
+                <PlaySelect label="Opening prayer" enabled={settings.enableOpeningPrayer}
+                  onChange={enableOpeningPrayer => onChange({ enableOpeningPrayer })} />
+                <PlaySelect label="Closing prayer" enabled={settings.enableClosingPrayer}
+                  onChange={enableClosingPrayer => onChange({ enableClosingPrayer })} />
+              </>}
+            </div>
             {guided.id === BUILD_YOUR_OWN ? <div className="built-session">
               <button className="built-summary" onClick={event => { event.currentTarget.focus(); setPanel('parts') }} aria-haspopup="dialog">
                 <span className="setting-line"><span>Your session</span><span className="trailing-action">Customize <Icon name="down" size={16} /></span></span>

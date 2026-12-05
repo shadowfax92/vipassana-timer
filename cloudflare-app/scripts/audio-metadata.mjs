@@ -18,7 +18,10 @@ const files = {
   bodyScanFirst10: 'body-scan/scan-first-10min.mp3', bodyScanAgain10: 'body-scan/scan-again-10min.mp3',
   bodyScanFirst15: 'body-scan/scan-first-15min.mp3', bodyScanAgain15: 'body-scan/scan-again-15min.mp3',
   bodyScanFirst20: 'body-scan/scan-first-20min.mp3', bodyScanAgain20: 'body-scan/scan-again-20min.mp3',
-  bodyScanUp20: 'body-scan/scan-up-20min.mp3',
+  bodyScanDownFirst10: 'body-scan/scan-down-first-10min.mp3', bodyScanDownAgain10: 'body-scan/scan-down-again-10min.mp3',
+  bodyScanUp10: 'body-scan/scan-up-10min.mp3', bodyScanUp20: 'body-scan/scan-up-20min-v2.mp3',
+  openingPrayer: 'chanting/opening-prayer.mp3', closingPrayer: 'chanting/closing-prayer.mp3',
+  closingPrayerFadeIn: 'chanting/closing-prayer-fade-in.mp3',
   originalSitting: 'guided/vipassana-iphone-sitting.mp3',
 }
 const downloadOnly = {

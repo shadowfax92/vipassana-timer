@@ -242,8 +242,10 @@ select option { background: var(--surface); color: var(--text); }
 @media (max-height: 540px) {
   .dialog { padding-block: 16px; max-height: calc(100dvh - 24px); }
 }
-/* A long built session scrolls under the phone footer, so Start stays in reach. */
 @media (max-width: 639.98px) {
+  /* Fit recovery above Skip without pushing End below the phone browser's toolbar. */
+  .session-center:has(.recording-action) { gap: 10px; padding-block: 12px; }
+  /* A long built session scrolls under the phone footer, so Start stays in reach. */
   .setup--built .setup-footer { position: sticky; bottom: 0; margin-bottom: -24px; padding-bottom: 24px; background: var(--bg); }
   .setup--built .setup-footer::before {
     content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 32px;

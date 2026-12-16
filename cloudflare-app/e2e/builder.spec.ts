@@ -534,6 +534,10 @@ for (const pause of ['on start', 'midway', 'external resume']) {
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     // Outwait the retry threshold once, with the page and media clocks running normally.
     if (pause === 'on start') {
+      await page.setViewportSize({ width: 402, height: 681 })
+      for (const name of ['Resume recording', 'Skip recording', 'End session']) {
+        await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
+      }
       await page.setViewportSize({ width: 320, height: 568 })
       expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(320)
       await page.getByRole('button', { name: 'End session' }).scrollIntoViewIfNeeded()

@@ -4,11 +4,14 @@ import { ReliableTimer } from '../lib/ReliableTimer'
 import { ScreenWake } from '../lib/ScreenWake'
 import type { SessionStep, SessionStatus, AudioProgress } from '../types'
 
+const EMPTY_PROGRESS: AudioProgress = { current: 0, duration: 0, recovery: null }
+
+/** Owns session order. Each step can finish only while its own execution is current. */
 export function useSessionEngine() {
   const [status, setStatus] = useState<SessionStatus>('idle')
   const [currentStep, setCurrentStep] = useState<SessionStep | null>(null)
   const [timeRemaining, setTimeRemaining] = useState(0)
-  const [progress, setProgress] = useState<AudioProgress>({ current: 0, duration: 0 })
+  const [progress, setProgress] = useState<AudioProgress>(EMPTY_PROGRESS)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   const stepsRef = useRef<SessionStep[]>([])
@@ -16,7 +19,7 @@ export function useSessionEngine() {
   const statusRef = useRef<SessionStatus>('idle')
 
   const keepAliveRef = useRef<MediaKeepAlive | null>(null)
-  const timerRef = useRef<ReliableTimer | null>(null)
+  const stepRef = useRef<AbortController | null>(null)
   const screenWakeRef = useRef<ScreenWake | null>(null)
   const primedAudioRef = useRef<HTMLAudioElement | null>(null)
 
@@ -33,43 +36,43 @@ export function useSessionEngine() {
   // Initialize infrastructure (created once, never recreated)
   useEffect(() => {
     keepAliveRef.current = new MediaKeepAlive()
-    keepAliveRef.current.setProgressCallback(setProgress)
 
     primedAudioRef.current = new Audio()
     primedAudioRef.current.setAttribute('playsinline', 'true')
 
     screenWakeRef.current = new ScreenWake()
 
-    timerRef.current = new ReliableTimer({
-      onTick: setTimeRemaining,
-      onComplete: () => advanceToNextRef.current(),
-    })
-
     return () => {
-      keepAliveRef.current?.setProgressCallback(null)
+      stepRef.current?.abort()
       keepAliveRef.current?.stop()
-      timerRef.current?.destroy()
       screenWakeRef.current?.destroy()
     }
   }, [])
 
-  const teardownInfra = useCallback(() => {
-    keepAliveRef.current?.stop()
-    screenWakeRef.current?.disable()
-    setProgress({ current: 0, duration: 0 })
+  const clearStep = useCallback(() => {
+    // Invalidate before touching the shared audio. Loading a different source
+    // can reject a pending play even while the next step is already active.
+    stepRef.current?.abort()
+    stepRef.current = null
+    setProgress(EMPTY_PROGRESS)
     setTimeRemaining(0)
   }, [])
 
-  const stopCurrentStep = useCallback(() => {
-    timerRef.current?.stop()
+  const teardownInfra = useCallback(() => {
+    clearStep()
+    keepAliveRef.current?.stop()
+    screenWakeRef.current?.disable()
+  }, [clearStep])
+
+  const skip = useCallback(() => {
+    if (statusRef.current !== 'active') return
+    clearStep()
     keepAliveRef.current?.stopPlayback()
-    setTimeRemaining(0)
-    setProgress({ current: 0, duration: 0 })
-  }, [])
+    advanceToNextRef.current()
+  }, [clearStep])
 
   const handleError = useCallback((err: unknown) => {
     console.error('[SessionEngine] Fatal error:', err)
-    stopCurrentStep()
     teardownInfra()
     setStatusSync('error')
     setErrorMessage(err instanceof Error ? err.message : 'An unexpected error occurred')
@@ -80,7 +83,7 @@ export function useSessionEngine() {
     } catch {
       // best effort
     }
-  }, [stopCurrentStep, teardownInfra, setStatusSync])
+  }, [teardownInfra, setStatusSync])
 
   // Keep refs wired to latest versions
   useEffect(() => {
@@ -88,34 +91,38 @@ export function useSessionEngine() {
     const devSeconds = parseInt(import.meta.env.VITE_DEV_MEDITATION_SECONDS || '30', 10)
 
     executeStepRef.current = (step: SessionStep) => {
+      clearStep()
+      const execution = new AbortController()
+      stepRef.current = execution
+      const { signal } = execution
+      const current = () => !signal.aborted && statusRef.current === 'active'
       setCurrentStep(step)
-      setTimeRemaining(0)
-      setProgress({ current: 0, duration: 0 })
 
       if (step.type === 'timer') {
-        const seconds = devMode
-          ? step.durationSeconds! / 60
-          : step.durationSeconds!
-        timerRef.current?.start(seconds)
+        // ReliableTimer defers completion to another task. Bind even that
+        // queued callback to this step so a simultaneous Skip cannot advance twice.
+        const timer = new ReliableTimer({
+          onTick: remaining => { if (current()) setTimeRemaining(remaining) },
+          onComplete: () => { if (current()) advanceToNextRef.current() },
+        })
+        signal.addEventListener('abort', () => timer.destroy())
+        timer.start(devMode ? step.durationSeconds! / 60 : step.durationSeconds!)
         return
       }
 
-      if (step.type === 'audio' && step.audioSrc) {
-        keepAliveRef.current?.swapAndPlay(step.audioSrc, { fadeInSeconds: step.fadeInSeconds })
-          .then(() => {
-            if (statusRef.current === 'active') {
-              advanceToNextRef.current()
-            }
-          })
-          .catch((err) => handleError(err))
+      if (step.audioSrc) {
+        keepAliveRef.current?.swapAndPlay(step.audioSrc, {
+          fadeInSeconds: step.fadeInSeconds,
+          onProgress: value => { if (current()) setProgress(value) },
+        }).then(result => {
+          if (current() && result === 'ended') advanceToNextRef.current()
+        }, err => {
+          if (current()) handleError(err)
+        })
 
         if (devMode) {
-          setTimeout(() => {
-            if (statusRef.current === 'active') {
-              stopCurrentStep()
-              advanceToNextRef.current()
-            }
-          }, devSeconds * 1000)
+          const timeout = window.setTimeout(() => { if (current()) skip() }, devSeconds * 1000)
+          signal.addEventListener('abort', () => clearTimeout(timeout))
         }
       }
     }
@@ -125,15 +132,15 @@ export function useSessionEngine() {
       const idx = indexRef.current
 
       if (idx >= steps.length - 1) {
+        teardownInfra()
         setStatusSync('complete')
         setCurrentStep(null)
-        teardownInfra()
       } else {
         indexRef.current = idx + 1
         executeStepRef.current(steps[idx + 1])
       }
     }
-  }, [handleError, stopCurrentStep, teardownInfra, setStatusSync])
+  }, [clearStep, handleError, skip, teardownInfra, setStatusSync])
 
   const startSession = useCallback(async (steps: SessionStep[]) => {
     if (steps.length === 0) return
@@ -157,17 +164,11 @@ export function useSessionEngine() {
   }, [handleError, setStatusSync])
 
   const stopSession = useCallback(() => {
-    stopCurrentStep()
     teardownInfra()
     setStatusSync('idle')
     setCurrentStep(null)
     setErrorMessage(null)
-  }, [stopCurrentStep, teardownInfra, setStatusSync])
-
-  const skip = useCallback(() => {
-    stopCurrentStep()
-    advanceToNextRef.current()
-  }, [stopCurrentStep])
+  }, [teardownInfra, setStatusSync])
 
   return {
     startSession,

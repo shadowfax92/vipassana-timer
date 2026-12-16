@@ -174,3 +174,34 @@ test('custom duration restores focus on Escape and Done', async ({ page }) => {
   await expect(trigger).toHaveText('45 min')
   await expect(trigger).toBeFocused()
 })
+
+for (const settlement of ['fulfillment', 'rejection']) {
+  test(`late ${settlement} from a fading intro leaves the next recording alone`, async ({ page }) => {
+    // Delay just the promise delivered to the player. The intro plays and is
+    // skipped normally before its outstanding callback can affect instructions.
+    await page.addInitScript(settlement => {
+      const play = HTMLMediaElement.prototype.play
+      HTMLMediaElement.prototype.play = function () {
+        const started = play.call(this)
+        if (this.src.endsWith('/instructions.mp3')) window.recording = this
+        if (!this.src.endsWith('/default-intro.mp3')) return started
+        return started.then(() => new Promise<void>((resolve, reject) => {
+          window.releaseIntro = () => settlement === 'fulfillment' ? resolve() : reject(new Error('Late rejection'))
+        }))
+      }
+    }, settlement)
+    await page.goto('/')
+    await page.getByRole('button', { name: /Start session/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Start session', exact: true }).click()
+    const skip = page.getByRole('button', { name: 'Skip recording' })
+    await skip.click()
+    await expect(page.getByRole('heading', { name: 'Intro Chanting' })).toBeVisible()
+    await page.waitForFunction(() => !!window.releaseIntro)
+    await skip.click()
+    await expect(page.getByRole('heading', { name: 'Vipassana instructions' })).toBeVisible()
+    await page.evaluate(() => window.releaseIntro())
+    await expect.poll(() => page.evaluate(() => window.recording.currentTime)).toBeGreaterThan(0.5)
+    expect(await page.evaluate(() => window.recording.volume)).toBe(1)
+    await expect(page.getByRole('heading', { name: 'Vipassana instructions' })).toBeVisible()
+  })
+}

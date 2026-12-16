@@ -33,7 +33,7 @@ export function useSessionEngine() {
     setStatus(s)
   }, [])
 
-  // Initialize infrastructure (created once, never recreated)
+  // The session owns the shared audio and wake lock. Each step owns its timer.
   useEffect(() => {
     keepAliveRef.current = new MediaKeepAlive()
 

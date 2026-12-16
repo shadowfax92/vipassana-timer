@@ -8,6 +8,7 @@ declare global {
     naturalEnds: number
     closingStarts: number
     scanStarts: number[]
+    requestedAt: number
     errorGongs: number
     releaseIntro: () => void
   }
@@ -26,6 +27,7 @@ export async function observeRecordings(page: Page, pauseAtStart = false) {
       }
       const started = play.call(this)
       if (this.src.endsWith('/scan-up-10min.mp3')) {
+        window.requestedAt = performance.now()
         started.then(() => {
           window.scanStarts.push(this.currentTime)
           if (pauseAtStart && window.scanStarts.length === 1) this.pause()

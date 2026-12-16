@@ -1,20 +1,10 @@
-/**
- * MediaKeepAlive - Enables audio playback from background/lock screen
- *
- * Uses MediaTick's source-swap technique:
- * - iOS/Android block NEW background audio playback
- * - But they permit SOURCE CHANGES on already-playing audio elements
- *
- * Strategy:
- * 1. Prime audio element with silent source at session start (user gesture)
- * 2. When timer completes, swap to real audio source
- * 3. Audio plays even from background because the element was already "playing"
- */
-
 import { SILENT_AUDIO, createSilentAudio } from './media'
 import { playRecording } from './playRecording'
 import type { RecordingOptions } from './playRecording'
 
+/** Prime an element during the Start gesture and reuse it across the session.
+ * A source swap avoids relying on permission to start a new element later.
+ * The browser can still interrupt playback or suspend the page. */
 export class MediaKeepAlive {
   private silentAudio: HTMLAudioElement | null = null
   private primedAudio: HTMLAudioElement | null = null
@@ -39,10 +29,7 @@ export class MediaKeepAlive {
     }
   }
 
-  /**
-   * Prime an audio element for later source-swap
-   * The primed element will be used for the outro audio
-   */
+  /** Recordings and retries share this element until the session ends. */
   async primeForSwap(audioElement: HTMLAudioElement): Promise<void> {
     if (!this.active) {
       console.warn('[MediaKeepAlive] Call start() first')

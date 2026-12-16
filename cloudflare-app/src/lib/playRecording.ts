@@ -1,5 +1,6 @@
 import type { AudioProgress } from '../types'
 
+/** Per-recording settings and observer. Progress carries only the current attempt’s action. */
 export interface RecordingOptions {
   volume?: number
   loop?: boolean
@@ -30,7 +31,10 @@ function restorePosition(audio: HTMLAudioElement, target: number) {
   return () => {
     if (state === 'ready' || state === 'failed') return state
     if (audio.readyState < audio.HAVE_CURRENT_DATA || audio.seeking) return state
-    if (audio.currentTime >= target - SEEK_TOLERANCE_SECONDS) return state = 'ready'
+    if (audio.currentTime >= target - SEEK_TOLERANCE_SECONDS) {
+      state = 'ready'
+      return state
+    }
 
     // Only one corrective seek. If it fails, avoid replaying earlier minutes
     // from zero and let the listener retry the original target.
@@ -42,8 +46,32 @@ function restorePosition(audio: HTMLAudioElement, target: number) {
         return state
       }
     }
-    return state = 'failed'
+    state = 'failed'
+    return state
   }
+}
+
+/** External playback can resume after the original play promise rejected.
+ * Follow the element's playing event and media position for each runtime fade. */
+function prepareVolume(audio: HTMLAudioElement, position: number, volume: number, seconds: number, signal: AbortSignal) {
+  const volumeAt = (time: number) => seconds > 0 ? volume * Math.min(1, time / seconds) : volume
+  audio.volume = volumeAt(position)
+  if (position >= seconds) return
+
+  let fade: number | undefined
+  const stop = () => {
+    clearInterval(fade)
+    fade = undefined
+  }
+  signal.addEventListener('abort', stop)
+  audio.addEventListener('playing', () => {
+    if (fade !== undefined || audio.paused || audio.ended) return
+    fade = window.setInterval(() => {
+      if (signal.aborted || audio.paused) return stop()
+      audio.volume = volumeAt(audio.currentTime)
+      if (audio.currentTime >= seconds) stop()
+    }, 100)
+  }, { signal })
 }
 
 /** Own one recording on the session's primed element. Native play only signals
@@ -62,6 +90,7 @@ export function playRecording(audio: HTMLAudioElement, src: string, options: Rec
       const current = () => !signal.aborted && audio.src === source
       let recovery: Recovery | null = null
       let lastMovement = performance.now()
+      let interrupted = false
 
       const finish = (outcome: 'ended' | 'cancelled') => {
         attempt.abort()
@@ -102,8 +131,10 @@ export function playRecording(audio: HTMLAudioElement, src: string, options: Rec
           // Our own pause protects the saved target and must never offer Resume.
           if (!audio.paused) audio.pause()
           offer('retry')
-        } else if (audio.paused) offer('resume')
-        else if (position > previous.position || recovery?.kind === 'resume') {
+        } else if (audio.paused) {
+          interrupted = true
+          offer('resume')
+        } else if (position > previous.position || recovery?.kind === 'resume') {
           lastMovement = now
           recovery = null
         } else if (now - lastMovement >= STALL_MS) offer('retry')
@@ -135,22 +166,15 @@ export function playRecording(audio: HTMLAudioElement, src: string, options: Rec
         audio.loop = options.loop ?? false
       }
       onProgress({ current: position, duration, recovery: null })
-      audio.volume = fadeInSeconds > 0 ? volume * Math.min(1, position / fadeInSeconds) : volume
+      prepareVolume(audio, position, volume, fadeInSeconds, signal)
       if (action !== 'resume') audio.load()
       const checkPosition = restorePosition(audio, position)
       // Keep play in the original tap, before any asynchronous handoff.
-      audio.play().then(() => {
-        if (!current() || !fadeInSeconds) return
-        const fade = window.setInterval(() => {
-          if (!current()) return
-          audio.volume = volume * Math.min(1, audio.currentTime / fadeInSeconds)
-          if (audio.currentTime >= fadeInSeconds) clearInterval(fade)
-        }, 100)
-        signal.addEventListener('abort', () => clearInterval(fade))
-      }, error => {
+      audio.play().catch(error => {
         if (!current()) return
-        // A nonterminal pause can itself reject a still-pending play request.
-        if (error.name === 'AbortError' && audio.paused && !audio.error) sample()
+        // A pause may reject this request after an external media control
+        // has already resumed it. Preserve genuine errors from this attempt.
+        if (error?.name === 'AbortError' && (audio.paused || interrupted) && !audio.error) sample()
         else fail(error)
       })
     }

@@ -3,6 +3,11 @@ import type { PartState } from '../lib/sessionPlan'
 import { formatCountdown, formatDuration } from '../lib/time'
 import { Icon } from './Icon'
 
+const recoveryText = {
+  resume: { message: 'Recording paused', action: 'Resume recording' },
+  retry: { message: 'Waiting for audio…', action: 'Retry recording' },
+}
+
 interface SessionActiveProps {
   label: string
   timeRemaining: number
@@ -24,9 +29,9 @@ export function SessionActive({ label, timeRemaining, progress, showProgressBar,
       <div className="time-display" role="timer" aria-label="Time remaining in this part">{displayTime}</div>
       <p className="supporting">Remaining in this part</p>
       {showProgressBar && progress.duration > 0 && <progress className="audio-progress" aria-label="Recording progress" max={progress.duration} value={progress.current} />}
-      <p role="status" className="recording-status">{recovery && (recovery.kind === 'resume' ? 'Recording paused' : 'Waiting for audio…')}</p>
+      <p role="status" className="recording-status">{recovery && recoveryText[recovery.kind].message}</p>
       {recovery && <button className="primary-button recording-action" onClick={recovery.run}>
-        {recovery.kind === 'resume' ? 'Resume recording' : 'Retry recording'}
+        {recoveryText[recovery.kind].action}
       </button>}
       <button className="quiet-button" onClick={onSkip}>{showProgressBar ? 'Skip recording' : 'Skip silent practice'}</button>
       {outline && <ol className="part-list session-parts" aria-label="Your session">

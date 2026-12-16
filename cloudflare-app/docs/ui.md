@@ -12,7 +12,8 @@ The setup follows [Paper V5](https://app.paper.design/file/01M3JQHDG1JNYNF57JA5M
 - `lib/preferences.ts` validates one versioned, one-year browser cookie for committed setup choices, theme and the start-reminder preference. Audio-sheet drafts are saved only by Done. The reminder choice is saved only by Start session in the popup. Clearing cookies restores the reminder.
 - `components/Dialog.tsx` owns modal keyboard traversal, trigger focus restoration and scroll locking. Native dialog supplies background inertness.
 - Custom instructions offer Skip, Vipassana and Anapana. The instructions phase selects the recording and label for both the preview and player. Existing cookies keep their Play/Skip choice and default to Vipassana. See [the selected Anapana excerpt](anapana-audio.md) for its source and exact range.
-- The session engine, background audio, worker timer and wake-lock code are unchanged. A selected 60-minute Custom sitting budgets recordings plus silent practice to 60 minutes. Playback buffering and manual Skip retain their existing behavior, so the finish-time preview is an estimate rather than a new wall-clock deadline.
+- A selected 60-minute Custom sitting budgets recordings plus silent practice to 60 minutes. Silence uses a deadline. Recordings follow media position, so pauses, buffering and Skip can change the estimated finish time.
+- `useSessionEngine` owns step order. `MediaKeepAlive` reuses the audio element primed at Start. `playRecording` offers Resume on pause and Retry after five seconds without forward progress, including during startup. The download can recover on its own. Attempts share one recording completion so Retry keeps the current part and Skip advances once.
 
 ## Responsive layout
 
@@ -26,4 +27,4 @@ The desktop regression was caused by the 402px app cap, unconditional bottom-she
 
 Run `npm ci`, `npm run build`, `npm run lint`, and `npm test`. For browser checks, run `npx playwright install chromium webkit` then `npm run test:e2e`.
 
-Browser checks cover the setup, ETA, dialogs, cookie persistence, themes, responsive layout and each guided session's parts, 60/59 minutes and hand-over from the gong to settling on the breath. They start real recordings and exercise the existing Skip/Stop controls after playback begins. They do not establish mobile lock-screen/background playback reliability or validate an hour-long sitting.
+Browser checks cover the setup, ETA, dialogs, cookie persistence, themes, responsive layout and each guided session's parts, 60/59 minutes and hand-over from the gong to settling on the breath. The builder tests also play real recordings across two handoffs, interrupt playback and MP3 requests, and exercise Resume, Retry, Skip and End. They do not establish mobile lock-screen/background playback reliability or validate an hour-long sitting.

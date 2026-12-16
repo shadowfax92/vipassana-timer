@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { observeRecordings, position } from './recording'
 
 for (const recording of [
   { value: 'vipassana', label: 'Vipassana instructions', duration: 156.003265, path: '/audio/instructions.mp3' },
@@ -203,5 +204,55 @@ for (const settlement of ['fulfillment', 'rejection']) {
     await expect.poll(() => page.evaluate(() => window.recording.currentTime)).toBeGreaterThan(0.5)
     expect(await page.evaluate(() => window.recording.volume)).toBe(1)
     await expect(page.getByRole('heading', { name: 'Vipassana instructions' })).toBeVisible()
+  })
+}
+
+for (const order of ['normal', 'delayed']) {
+  test(`external resume restores the intro fade with a ${order} pause rejection`, async ({ page }) => {
+    await observeRecordings(page)
+    await page.goto('/')
+    await page.getByRole('button', { name: /Start session/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Start session', exact: true }).click()
+    await expect.poll(() => position(page)).toBeGreaterThan(0)
+    if (order === 'delayed') {
+      // Deliver the pending play's actual AbortError only after external play
+      // has already resumed. Live paused will then be false.
+      await page.evaluate(() => {
+        const play = HTMLMediaElement.prototype.play
+        HTMLMediaElement.prototype.play = function () {
+          const started = play.call(this)
+          if (!this.src.endsWith('/default-intro.mp3')) return started
+          HTMLMediaElement.prototype.play = play
+          return started.catch(error => new Promise<never>((_, reject) => {
+            window.releaseIntro = () => reject(error)
+          }))
+        }
+      })
+    }
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    await page.route('**/default-intro.mp3', async route => {
+      await gate
+      await route.continue()
+    })
+    try {
+      const pending = page.waitForRequest('**/default-intro.mp3')
+      await page.getByRole('button', { name: 'Skip recording' }).click()
+      await pending
+      await page.evaluate(() => window.recording.pause())
+      await expect(page.getByRole('button', { name: 'Resume recording' })).toBeVisible()
+      await page.evaluate(() => { void window.recording.play() })
+    } finally {
+      release()
+    }
+    await expect.poll(() => position(page)).toBeGreaterThan(0.5)
+    if (order === 'delayed') {
+      await page.waitForFunction(() => !!window.releaseIntro)
+      await page.evaluate(() => window.releaseIntro())
+      await expect(page.getByRole('heading', { name: 'Intro Chanting' })).toBeVisible()
+      await expect.poll(() => position(page)).toBeGreaterThan(1)
+    }
+    await expect.poll(() => page.evaluate(() => window.recording.volume)).toBeGreaterThan(0)
+    expect(await page.evaluate(() => window.recording.volume)).toBeLessThan(1)
   })
 }

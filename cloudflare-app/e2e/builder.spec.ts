@@ -511,6 +511,12 @@ test('both scans play through to one closing chant', async ({ page }) => {
   await finishScans(page)
 })
 
+async function expectResumedAt(page: Page, target: number) {
+  const starts = await page.evaluate(() => window.scanStarts)
+  expect(starts).toHaveLength(2)
+  expect(Math.abs(starts[1] - target)).toBeLessThan(0.4)
+}
+
 for (const pause of ['on start', 'midway', 'external resume']) {
   test(`recover a paused scan: ${pause}`, async ({ page }) => {
     await startScans(page, pause === 'on start')
@@ -547,11 +553,16 @@ for (const pause of ['on start', 'midway', 'external resume']) {
     await expect(resume).toHaveCount(0)
     await expect.poll(() => position(page)).toBeGreaterThan(paused + 1)
     await expect(timer).not.toHaveText(remaining)
-    const starts = await page.evaluate(() => window.scanStarts)
-    expect(starts).toHaveLength(2)
-    expect(Math.abs(starts[1] - paused)).toBeLessThan(0.4)
+    await expectResumedAt(page, paused)
     await finishScans(page)
   })
+}
+
+async function expectRetryAfterGrace(page: Page) {
+  await expect(page.getByRole('button', { name: 'Retry recording' })).toBeVisible({ timeout: 7500 })
+  // The request is observed just after the player starts its five-second clock.
+  const elapsed = await page.evaluate(() => performance.now() - window.requestedAt)
+  expect(elapsed).toBeGreaterThanOrEqual(4950)
 }
 
 test('a stalled scan offers Retry and can recover without a tap', async ({ page, browserName }) => {
@@ -561,7 +572,7 @@ test('a stalled scan offers Retry and can recover without a tap', async ({ page,
   try {
     await enterThirdPart(page)
     await expect.poll(() => page.evaluate(() => window.scanStarts.length)).toBe(1)
-    await expect(page.getByRole('button', { name: 'Retry recording' })).toBeVisible({ timeout: 7500 })
+    await expectRetryAfterGrace(page)
     await expect(page.getByRole('status')).toHaveText('Waiting for audio…')
     expect(await position(page)).toBe(0)
     expect(await page.evaluate(() => window.recording.paused)).toBe(false)
@@ -634,9 +645,7 @@ for (const action of ['reload', 'restore', 'skip'] as const) {
       expect(await position(page)).toBeLessThan(3)
     } else {
       await expect.poll(() => position(page)).toBeGreaterThan(target + 0.5)
-      const starts = await page.evaluate(() => window.scanStarts)
-      expect(starts).toHaveLength(2)
-      expect(Math.abs(starts[1] - target)).toBeLessThan(0.4)
+      await expectResumedAt(page, target)
       await expect(page.getByRole('heading', { name: 'Body scan · feet to head' })).toBeVisible()
     }
   })
@@ -648,11 +657,11 @@ test('Retry works before metadata and returns if the next request also hangs', a
   const retry = page.getByRole('button', { name: 'Retry recording' })
   try {
     await enterThirdPart(page)
-    await expect(retry).toBeVisible({ timeout: 7500 })
+    await expectRetryAfterGrace(page)
     await expect(page.getByRole('timer')).toHaveText('—')
     await network.retry()
     await expect(retry).toHaveCount(0)
-    await expect(retry).toBeVisible({ timeout: 7500 })
+    await expectRetryAfterGrace(page)
     await network.retry()
   } finally {
     network.release()

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import { finishRecording, holdScan, observeRecordings, position } from './recording'
 
 const viewports = [{ name: 'phone', width: 402, height: 874 }, { name: 'desktop', width: 1440, height: 1000 }] as const
 const EMPTY = 'Nothing here yet. Tap Customize to add silence and body scans.'
@@ -425,5 +426,289 @@ for (const input of ['mouse', 'touch'] as const) {
       return element.scrollTop
     })).toBe(0)
     await context.close()
+  })
+}
+
+/** Speed up silence only. Install network faults after the timer worker has finished. */
+async function startScans(page: Page, pauseAtStart = false) {
+  await page.clock.install()
+  await observeRecordings(page, pauseAtStart)
+  await openBuilder(page)
+  const dialog = await customize(page)
+  const labels = ['Silent practice', 'Body scan · head to feet', 'Body scan · feet to head']
+  for (const [index, label] of labels.entries()) {
+    await add(dialog, label)
+    await minutes(dialog, index + 1).selectOption('10')
+  }
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click()
+  await page.getByLabel('Opening gong', { exact: true }).selectOption('skip')
+  await page.getByRole('button', { name: /Start session/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Start session', exact: true }).click()
+  await expect(page.getByRole('heading', { name: labels[0], exact: true })).toBeVisible()
+  await page.clock.fastForward(600_100)
+  await expect(page.getByRole('heading', { name: labels[1], exact: true })).toBeVisible()
+  await expect.poll(() => position(page)).toBeGreaterThan(0)
+}
+
+async function enterThirdPart(page: Page) {
+  await finishRecording(page)
+  await expect(page.getByRole('heading', { name: 'Body scan · feet to head' })).toBeVisible()
+  const rows = page.getByRole('list', { name: 'Your session' }).getByRole('listitem')
+  for (const i of [0, 1]) await expect(rows.nth(i).locator('svg')).toHaveCount(1)
+  await expect(rows.nth(2)).toHaveAttribute('aria-current', 'step')
+}
+
+for (const state of ['pending', 'paused']) {
+  for (const action of ['Skip recording', 'End session']) {
+    test(`${action} during a ${state} scan`, async ({ page }) => {
+      await startScans(page, state === 'paused')
+      const network = state === 'pending' ? await holdScan(page) : null
+      try {
+        await enterThirdPart(page)
+        if (network) await expect(page.getByRole('timer')).toHaveText('—')
+        else await expect(page.getByRole('button', { name: 'Resume recording' })).toBeVisible()
+        await page.getByRole('button', { name: action }).click()
+      } finally {
+        network?.release()
+      }
+      if (action === 'Skip recording') {
+        await expect(page.getByRole('heading', { name: 'Closing chant' })).toBeVisible()
+        await expect.poll(() => position(page)).toBeGreaterThan(0)
+        expect(await page.evaluate(() => window.closingStarts)).toBe(1)
+      } else {
+        await expect(page.getByRole('button', { name: /Start session/ })).toBeVisible()
+        await customize(page)
+      }
+      await expect(page.getByRole('alert')).toHaveCount(0)
+      await expect(page.getByRole('button', { name: /Resume recording|Retry recording/ })).toHaveCount(0)
+    })
+  }
+}
+
+async function finishScans(page: Page) {
+  await finishRecording(page)
+  await expect(page.getByRole('heading', { name: 'Closing chant' })).toBeVisible()
+  await expect.poll(() => position(page)).toBeGreaterThan(0)
+  await finishRecording(page)
+  await expect(page.getByRole('heading', { name: 'Session complete' })).toBeVisible()
+  expect(await page.evaluate(() => window.closingStarts)).toBe(1)
+}
+
+test('both scans play through to one closing chant', async ({ page }) => {
+  await startScans(page)
+  await enterThirdPart(page)
+  const timer = page.getByRole('timer')
+  await expect(timer).toHaveText(/^(10:0[01]|09:59)$/)
+  const remaining = async () => {
+    const [minutes, seconds] = (await timer.innerText()).split(':').map(Number)
+    return minutes * 60 + seconds
+  }
+  const initial = await remaining()
+  const bar = await position(page)
+  await expect.poll(() => position(page)).toBeGreaterThan(bar + 1)
+  expect(await remaining()).toBeLessThan(initial)
+  await expect(page.getByRole('status')).toBeEmpty()
+  await finishScans(page)
+})
+
+async function expectResumedAt(page: Page, target: number) {
+  const starts = await page.evaluate(() => window.scanStarts)
+  expect(starts).toHaveLength(2)
+  expect(Math.abs(starts[1] - target)).toBeLessThan(0.4)
+}
+
+for (const pause of ['on start', 'midway', 'external resume']) {
+  test(`recover a paused scan: ${pause}`, async ({ page }) => {
+    await startScans(page, pause === 'on start')
+    await enterThirdPart(page)
+    if (pause !== 'on start') {
+      await expect.poll(() => position(page)).toBeGreaterThan(1)
+      await page.evaluate(() => window.recording.pause())
+    }
+    const resume = page.getByRole('button', { name: 'Resume recording' })
+    await expect(resume).toBeVisible()
+    await expect(page.getByRole('status')).toHaveText('Recording paused')
+    const paused = await page.evaluate(() => window.recording.currentTime)
+    const timer = page.getByRole('timer')
+    const remaining = await timer.innerText()
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    // Outwait the retry threshold once, with the page and media clocks running normally.
+    if (pause === 'on start') {
+      await page.setViewportSize({ width: 402, height: 681 })
+      for (const name of ['Resume recording', 'Skip recording', 'End session']) {
+        await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
+      }
+      await page.setViewportSize({ width: 320, height: 568 })
+      expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(320)
+      await page.getByRole('button', { name: 'End session' }).scrollIntoViewIfNeeded()
+      await expect(page.getByRole('button', { name: 'End session' })).toBeInViewport()
+      await page.waitForTimeout(6100)
+    }
+    await expect(timer).toHaveText(remaining)
+    await expect(resume).toBeVisible()
+    expect(await page.evaluate(() => window.recording.paused)).toBe(true)
+    if (pause === 'external resume') await page.evaluate(() => window.recording.play())
+    else if (pause === 'midway') await resume.evaluate((button: HTMLButtonElement) => {
+      // Two taps delivered before React can remove the old button.
+      button.click()
+      button.click()
+    })
+    else await resume.click()
+    await expect(resume).toHaveCount(0)
+    await expect.poll(() => position(page)).toBeGreaterThan(paused + 1)
+    await expect(timer).not.toHaveText(remaining)
+    await expectResumedAt(page, paused)
+    await finishScans(page)
+  })
+}
+
+async function expectRetryAfterGrace(page: Page) {
+  await expect(page.getByRole('button', { name: 'Retry recording' })).toBeVisible({ timeout: 7500 })
+  // The request is observed just after the player starts its five-second clock.
+  const elapsed = await page.evaluate(() => performance.now() - window.requestedAt)
+  expect(elapsed).toBeGreaterThanOrEqual(4950)
+}
+
+test('a stalled scan offers Retry and can recover without a tap', async ({ page, browserName }) => {
+  test.skip(browserName !== 'webkit', 'The 4 KiB prefix starts the decoder without advancing in WebKit')
+  await startScans(page)
+  const network = await holdScan(page, 4096)
+  try {
+    await enterThirdPart(page)
+    await expect.poll(() => page.evaluate(() => window.scanStarts.length)).toBe(1)
+    await expectRetryAfterGrace(page)
+    await expect(page.getByRole('status')).toHaveText('Waiting for audio…')
+    expect(await position(page)).toBe(0)
+    expect(await page.evaluate(() => window.recording.paused)).toBe(false)
+  } finally {
+    network.release()
+  }
+  await expect.poll(() => position(page)).toBeGreaterThan(0.5)
+  await expect(page.getByRole('status')).toBeEmpty()
+  expect(await page.evaluate(() => window.scanStarts)).toHaveLength(1)
+})
+
+test('Retry preserves the paused position if the browser cannot restore a seek', async ({ page }) => {
+  await startScans(page)
+  await enterThirdPart(page)
+  await expect.poll(() => position(page)).toBeGreaterThan(1.5)
+  const target = await page.evaluate(() => {
+    const audio = window.recording
+    audio.pause()
+    // Simulate a decoder clamping both the initial and corrective seeks to zero.
+    // Leave real playback, media events and the subsequent reload intact.
+    const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')!
+    let attempts = 0
+    Object.defineProperty(audio, 'currentTime', {
+      get: time.get,
+      set(value) { time.set!.call(this, ++attempts <= 2 ? 0 : value) },
+    })
+    return audio.currentTime
+  })
+  await page.getByRole('button', { name: 'Resume recording' }).click()
+  await expect(page.getByRole('button', { name: 'Retry recording' })).toBeVisible()
+  expect(await page.evaluate(() => window.recording.paused)).toBe(true)
+  expect(await position(page)).toBeCloseTo(target, 1)
+  await page.getByRole('button', { name: 'Retry recording' }).click()
+  await expect.poll(() => position(page)).toBeGreaterThan(target + 0.5)
+  const resumed = await page.evaluate(() => window.scanStarts.at(-1)!)
+  expect(Math.abs(resumed - target)).toBeLessThan(0.4)
+})
+
+for (const action of ['reload', 'restore', 'skip'] as const) {
+  test(`Retry a stalled transfer: ${action}`, async ({ page, browserName }) => {
+    test.skip(browserName !== 'webkit', 'Decoder buffering thresholds are specific to WebKit')
+    test.setTimeout(45_000)
+    await startScans(page)
+    const buffered = action !== 'reload'
+    const network = await holdScan(page, buffered ? 65536 : 4096)
+    let target = 0
+    try {
+      await enterThirdPart(page)
+      if (buffered) {
+        // The fetch stalls while the prefix is still playing. Keep the UI quiet.
+        await expect.poll(() => position(page), { timeout: 10_000 }).toBeGreaterThan(5.5)
+        await expect(page.getByRole('status')).toBeEmpty()
+      }
+      const retry = page.getByRole('button', { name: 'Retry recording' })
+      await expect(retry).toBeVisible({ timeout: buffered ? 11_000 : 7500 })
+      target = await position(page)
+      if (buffered) expect(target).toBeGreaterThan(6)
+      const remaining = await page.getByRole('timer').innerText()
+      await network.retry()
+      await expect(retry).toHaveCount(0)
+      await expect(page.getByRole('timer')).toHaveText(remaining)
+      expect(await position(page)).toBeCloseTo(target, 1)
+      if (action === 'skip') await page.getByRole('button', { name: 'Skip recording' }).click()
+    } finally {
+      network.release()
+    }
+    if (action === 'skip') {
+      await expect(page.getByRole('heading', { name: 'Closing chant' })).toBeVisible()
+      await expect.poll(() => position(page)).toBeGreaterThan(0)
+      expect(await position(page)).toBeLessThan(3)
+    } else {
+      await expect.poll(() => position(page)).toBeGreaterThan(target + 0.5)
+      await expectResumedAt(page, target)
+      await expect(page.getByRole('heading', { name: 'Body scan · feet to head' })).toBeVisible()
+    }
+  })
+}
+
+test('Retry works before metadata and returns if the next request also hangs', async ({ page }) => {
+  await startScans(page)
+  const network = await holdScan(page)
+  const retry = page.getByRole('button', { name: 'Retry recording' })
+  try {
+    await enterThirdPart(page)
+    await expectRetryAfterGrace(page)
+    await expect(page.getByRole('timer')).toHaveText('—')
+    await network.retry()
+    await expect(retry).toHaveCount(0)
+    await expectRetryAfterGrace(page)
+    await network.retry()
+  } finally {
+    network.release()
+  }
+  await expect.poll(() => position(page)).toBeGreaterThan(0.5)
+  await expect(page.getByRole('status')).toBeEmpty()
+})
+
+test('a pause while play is pending stays resumable', async ({ page }) => {
+  await startScans(page)
+  const network = await holdScan(page)
+  try {
+    await enterThirdPart(page)
+    await page.evaluate(() => window.recording.pause())
+    await page.getByRole('button', { name: 'Resume recording' }).click()
+  } finally {
+    network.release()
+  }
+  await expect.poll(() => position(page)).toBeGreaterThan(0.5)
+  await expect(page.getByRole('heading', { name: 'Body scan · feet to head' })).toBeVisible()
+})
+
+for (const failure of ['NotAllowedError', 'media error']) {
+  test(`a current ${failure} interrupts the session once`, async ({ page }) => {
+    await startScans(page)
+    if (failure === 'media error') {
+      await page.route('**/scan-up-10min.mp3', route => route.fulfill({ status: 404 }))
+    }
+    await page.evaluate(failure => {
+      const play = HTMLMediaElement.prototype.play
+      window.errorGongs = 0
+      HTMLMediaElement.prototype.play = function () {
+        if (this.src.endsWith('/gong.mp3')) window.errorGongs++
+        if (failure === 'NotAllowedError' && this.src.endsWith('/scan-up-10min.mp3')) {
+          return Promise.reject(new DOMException('Playback denied', failure))
+        }
+        return play.call(this)
+      }
+    }, failure)
+    await finishRecording(page)
+    await expect(page.getByRole('alert')).toContainText('Session interrupted')
+    expect(await page.evaluate(() => window.errorGongs)).toBe(1)
+    await page.getByRole('button', { name: 'Back to setup' }).click()
+    await expect(page.getByRole('button', { name: /Start session/ })).toBeVisible()
   })
 }

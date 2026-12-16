@@ -46,7 +46,9 @@ export interface SessionStep {
 
 export type SessionStatus = "idle" | "active" | "complete" | "error";
 
+/** A recording owns the action offered at this position, including across retries. */
 export interface AudioProgress {
   current: number;
   duration: number;
+  recovery: null | { kind: "resume" | "retry"; run: () => void };
 }

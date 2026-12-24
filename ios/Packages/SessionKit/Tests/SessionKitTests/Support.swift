@@ -23,7 +23,8 @@ func seconds(_ value: TimeInterval) -> CMTime {
   var durations = ["mono.mp3": seconds(5.25), "stereo.mp3": seconds(2)]
   var preparing: (() async -> Void)?
   private(set) var isPlaying = false
-  private(set) var playCount = 0
+  private(set) var starts: [CMTime] = []
+  var playCount: Int { starts.count }
   private(set) var seeks: [CMTime] = []
   private(set) var stopped = false
 
@@ -35,7 +36,7 @@ func seconds(_ value: TimeInterval) -> CMTime {
   }
 
   func play() {
-    playCount += 1
+    starts.append(position)
     isPlaying = true
   }
 
@@ -59,6 +60,10 @@ func seconds(_ value: TimeInterval) -> CMTime {
 }
 
 @MainActor final class FakeAudioSession: AudioSession {
+  private(set) var receive: ((AudioSessionEvent) -> Void)?
+  func start(_ receive: @escaping (AudioSessionEvent) -> Void) { self.receive = receive }
+  func stop() { receive = nil }
+
   var activationError: Error?
   private(set) var activations = 0
   private(set) var deactivations = 0
@@ -78,13 +83,38 @@ func seconds(_ value: TimeInterval) -> CMTime {
 }
 
 @MainActor final class ManualClock: SessionClock {
+  private(set) var pulse: (() -> Void)?
+  func start(_ pulse: @escaping () -> Void) { self.pulse = pulse }
+  func stop() { pulse = nil }
+
   var now = ContinuousClock.now
   var wallNow = Date(timeIntervalSince1970: 1000)
 
+  func tick(_ seconds: TimeInterval) {
+    advance(seconds)
+    pulse?()
+  }
+
+  // Move both clocks without delivering a wakeup to simulate suspension.
   func advance(_ seconds: TimeInterval) {
     now = now.advanced(by: .seconds(seconds))
     wallNow.addTimeInterval(seconds)
   }
+}
+
+@MainActor final class FakeGong: FailureGong {
+  private(set) var requests: [URL] = []
+  private(set) var muted = false
+  var hold = false
+  private(set) var completion: (() -> Void)?
+
+  func play(_ url: URL, muted: Bool, finished: @escaping () -> Void) {
+    requests.append(url)
+    self.muted = muted
+    if hold { completion = finished } else { finished() }
+  }
+
+  func stop() { completion = nil }
 }
 
 @MainActor final class RecordingSink: SessionSink {
@@ -98,18 +128,21 @@ func seconds(_ value: TimeInterval) -> CMTime {
 
 @MainActor final class Harness {
   let audio = FakeAudioSession()
+  let gong = FakeGong()
+  let root = Bundle.module.bundleURL
   let device = FakeDeviceEvents()
   let clock = ManualClock()
   let sink = RecordingSink()
   let driver = ScriptedDriver()
   let replacement = ScriptedDriver()
+  let retry = ScriptedDriver()
 
-  func player(extraSinks: [SessionSink] = []) -> SessionPlayer {
-    var drivers = [driver, replacement]
+  func player(extraSinks: [SessionSink] = [], rehearsal: Rehearsal? = nil) -> SessionPlayer {
+    var drivers = [driver, replacement, retry]
     return SessionPlayer(
-      resources: SessionResources(audioRoot: Bundle.module.bundleURL),
+      resources: SessionResources(audioRoot: root, rehearsal: rehearsal),
       makeDriver: { drivers.removeFirst() }, audioSession: audio, clock: clock,
-      deviceEvents: device, sinks: [sink] + extraSinks
+      deviceEvents: device, sinks: [sink] + extraSinks, gong: gong
     )
   }
 }

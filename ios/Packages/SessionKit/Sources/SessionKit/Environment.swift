@@ -1,7 +1,6 @@
 import Foundation
 
 #if os(iOS)
-  import AVFAudio
   import UIKit
 #endif
 
@@ -9,33 +8,31 @@ import Foundation
 @MainActor protocol SessionClock {
   var now: ContinuousClock.Instant { get }
   var wallNow: Date { get }
+  func start(_ pulse: @escaping () -> Void)
+  func stop()
 }
 
-struct SystemClock: SessionClock {
+final class SystemClock: SessionClock {
   var now: ContinuousClock.Instant { ContinuousClock.now }
   var wallNow: Date { Date() }
-}
+  private var task: Task<Void, Never>?
 
-@MainActor protocol AudioSession {
-  func activate() throws
-  func deactivate()
-}
-
-/// The app enables the audio background mode. SessionKit owns the non-mixing
-/// playback category only while a sitting has an item to play.
-struct SystemAudioSession: AudioSession {
-  func activate() throws {
-    #if os(iOS)
-      let session = AVAudioSession.sharedInstance()
-      try session.setCategory(.playback)
-      try session.setActive(true)
-    #endif
+  // Media time observers stop when playback stops. This independent wakeup
+  // only samples the clocks. Late or coalesced ticks never extend a deadline.
+  func start(_ pulse: @escaping () -> Void) {
+    task = Task {
+      while !Task.isCancelled {
+        do {
+          try await Task.sleep(for: .milliseconds(250))
+        } catch { return }
+        if !Task.isCancelled { pulse() }
+      }
+    }
   }
 
-  func deactivate() {
-    #if os(iOS)
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    #endif
+  func stop() {
+    task?.cancel()
+    task = nil
   }
 }
 

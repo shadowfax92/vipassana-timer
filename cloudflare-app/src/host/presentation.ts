@@ -10,6 +10,16 @@ if (native) {
   style.textContent = styles
   document.head.append(style)
 
+  // When Other… opens a second sheet, Dialog remembers the focused control.
+  // Restoring a touched select puts WKWebView back into picker mode and eats
+  // the next tap (even Done). Release it before React opens the sheet, while
+  // preserving normal focus restoration for keyboard navigation.
+  document.addEventListener('change', event => {
+    const select = event.target
+    if (document.documentElement.dataset.focusInput === 'pointer' && select instanceof HTMLSelectElement
+      && select.matches('.part-editor select') && select.value === 'other') select.blur()
+  }, true)
+
   // WebKit can pan the visible viewport as well as shrink it when editing.
   // Count only the part below that viewport, not the pan above it.
   const visible = window.visualViewport

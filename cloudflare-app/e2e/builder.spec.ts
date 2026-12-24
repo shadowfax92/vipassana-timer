@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import { finishRecording, holdScan, observeRecordings, position } from './recording'
 
 const viewports = [{ name: 'phone', width: 402, height: 874 }, { name: 'desktop', width: 1440, height: 1000 }] as const
-const EMPTY = 'Nothing here yet. Tap Customize to add silence and body scans.'
+const EMPTY = 'Nothing here yet. Tap Customize to add silence, Anapana instructions and body scans.'
 const TOO_LONG = 'Your session is longer than 180 minutes. Remove a part or shorten a silence.'
 
 async function openBuilder(page: Page) {
@@ -309,7 +309,7 @@ test('limits a session to 12 parts and 180 minutes', async ({ page }) => {
   const dialog = await customize(page)
   const adds = dialog.getByRole('group', { name: 'Add a part' }).getByRole('button')
   for (let part = 1; part <= 12; part++) await add(dialog, part % 2 ? 'Silent practice' : 'Body scan · feet to head')
-  await expect(adds).toHaveCount(3)
+  await expect(adds).toHaveCount(4)
   for (const button of await adds.all()) await expect(button).toBeDisabled()
   await expect(dialog.getByText('At most 12 parts.')).toBeVisible()
   await expect(dialog.getByRole('alert')).toHaveText(TOO_LONG)
@@ -428,6 +428,132 @@ for (const input of ['mouse', 'touch'] as const) {
     await context.close()
   })
 }
+
+for (const [width, height] of [[402, 874], [320, 568]] as const) {
+  test(`adds Anapana instructions, orders them first and keeps them after a reload at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height })
+    await openBuilder(page)
+    const dialog = await customize(page)
+    await add(dialog, 'Silent practice')
+    await add(dialog, 'Body scan · feet to head')
+    await minutes(dialog, 2).selectOption('10')
+    await add(dialog, 'Anapana instructions')
+    await expect(dialog.locator('.details-total')).toHaveText('Total duration32:33')
+    const row = dialog.locator('.part-row').filter({ hasText: 'Anapana instructions' })
+    await expect(row.locator('.part-minutes')).toHaveText('10 min')
+    await expect(row.getByRole('combobox')).toHaveCount(0)
+
+    await dialog.getByRole('button', { name: 'Move Anapana instructions, part 3 of 3' }).focus()
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('ArrowUp')
+    await expect(page.getByRole('button', { name: 'Move Anapana instructions, part 1 of 3' })).toBeFocused()
+    expect(await order(dialog)).toEqual(['Move Anapana instructions, part 1 of 3', 'Move Silent practice, part 2 of 3',
+      'Move Body scan · feet to head, part 3 of 3'])
+    expect(await dialog.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
+    await page.screenshot({ path: testInfo.outputPath('editor-anapana.png') })
+    await dialog.getByRole('button', { name: 'Done', exact: true }).click()
+
+    const check = async () => {
+      await expect(page.locator('.built-session .part-label')).toHaveText(['Anapana instructions', 'Silent practice', 'Body scan · feet to head'])
+      await expect(page.locator('.built-session .part-minutes')).toHaveText(['10 min', '10 min', '10 min'])
+      await expect(page.getByRole('button', { name: /Start session/ })).toContainText('33 min')
+    }
+    await check()
+    await page.reload()
+    await check()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await page.screenshot({ path: testInfo.outputPath('page-anapana.png'), fullPage: true })
+    await page.getByRole('button', { name: 'View session details' }).click()
+    await expect(page.locator('.session-details dt')).toHaveText(['Opening gong', 'Anapana instructions', 'Silent practice',
+      'Body scan · feet to head', 'Closing chant'])
+    await expect(page.locator('.session-details dd')).toHaveText(['01:01', '10:00', '10:00', '10:00', '01:32'])
+    await expect(page.locator('.details-total')).toContainText('32:33')
+  })
+}
+
+/** The voice in the Anapana part ends here; recorded silence follows to 10:00. */
+const ANAPANA_VOICE_ENDS = 434.9
+
+/** Media time and the wall clock both run normally here; only seeks shorten the part. */
+async function startAnapana(page: Page, { thenScan }: { thenScan: boolean }) {
+  await observeRecordings(page)
+  await openBuilder(page)
+  const dialog = await customize(page)
+  await add(dialog, 'Anapana instructions')
+  if (thenScan) {
+    await add(dialog, 'Body scan · feet to head')
+    await minutes(dialog, 2).selectOption('10')
+  }
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click()
+  await page.getByLabel('Opening gong', { exact: true }).selectOption('skip')
+  await page.getByRole('button', { name: /Start session/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Start session', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Anapana instructions', exact: true })).toBeVisible()
+  await expect(page.getByRole('timer')).toHaveText(/^(10:00|09:5\d)$/)
+  await expect.poll(() => position(page)).toBeGreaterThan(0)
+}
+
+async function seekTo(page: Page, seconds: number) {
+  await page.evaluate(seconds => { window.recording.currentTime = seconds }, seconds)
+  await expect.poll(() => position(page)).toBeGreaterThan(seconds)
+}
+
+test('Anapana plays once into its silence, resumes there, and hands over at 10:00', async ({ page }) => {
+  test.setTimeout(60_000)
+  await startAnapana(page, { thenScan: true })
+  await seekTo(page, ANAPANA_VOICE_ENDS - 2)
+  // Longer than the player's five-second stall limit, so a silent stretch that looked stalled would show Retry.
+  await expect.poll(() => position(page), { timeout: 15_000 }).toBeGreaterThan(ANAPANA_VOICE_ENDS + 6)
+  await expect(page.getByRole('status')).toBeEmpty()
+  await expect(page.getByRole('button', { name: /Resume recording|Retry recording/ })).toHaveCount(0)
+  expect(await page.evaluate(() => [window.recording.playbackRate, window.recording.loop, window.recording.duration.toFixed(0)]))
+    .toEqual([1, false, '600'])
+  expect(await page.evaluate(() => window.played)).toEqual(['anapana-instructions-10min.mp3'])
+
+  await seekTo(page, 587)
+  // Right after a seek WebKit estimates the position before any sound plays, then takes it back. Pause once it is truly playing.
+  await expect.poll(() => position(page)).toBeGreaterThan(588)
+  await page.evaluate(() => window.recording.pause())
+  const resume = page.getByRole('button', { name: 'Resume recording' })
+  await expect(resume).toBeVisible()
+  const held = await page.evaluate(() => window.recording.currentTime)
+  const timer = page.getByRole('timer')
+  const shown = await timer.innerText()
+  expect(shown).toMatch(/^00:\d\d$/)
+  expect(Math.abs(Number(shown.slice(3)) - (600 - held))).toBeLessThanOrEqual(1)
+  await page.waitForTimeout(2000)
+  expect(await page.evaluate(() => window.recording.currentTime)).toBe(held)
+  await expect(timer).toHaveText(shown)
+
+  const finished = page.evaluate(() => new Promise<number>(resolve => {
+    window.recording.addEventListener('playing', () => {
+      const resumed = performance.now()
+      window.recording.addEventListener('ended', () => resolve((performance.now() - resumed) / 1000), { once: true })
+    }, { once: true })
+  }))
+  await resume.click()
+  const took = await finished
+  // WebKit needs up to about a second to restart and to report the end; shipped scans lag the same way.
+  expect(Math.abs(took - (600 - held))).toBeLessThan(2)
+
+  await expect(page.getByRole('heading', { name: 'Body scan · feet to head' })).toBeVisible()
+  await expect(timer).toHaveText(/^(10:0[01]|09:5\d)$/)
+  const rows = page.getByRole('list', { name: 'Your session' }).getByRole('listitem')
+  await expect(rows).toHaveText([/Anapana instructions10 min$/, /Body scan · feet to head10 min$/])
+  await expect(rows.nth(0).locator('svg')).toHaveCount(1)
+  await expect(rows.nth(1)).toHaveAttribute('aria-current', 'step')
+  await expect.poll(() => position(page)).toBeGreaterThan(1)
+  expect(await page.evaluate(() => window.scanStarts)).toHaveLength(1)
+})
+
+test('Skip in the silence after Anapana reaches one closing chant, faded in', async ({ page }) => {
+  await startAnapana(page, { thenScan: false })
+  await seekTo(page, 500)
+  await page.getByRole('button', { name: 'Skip recording' }).click()
+  await expect(page.getByRole('heading', { name: 'Closing chant' })).toBeVisible()
+  await expect.poll(() => position(page)).toBeGreaterThan(0.5)
+  expect(await page.evaluate(() => window.played)).toEqual(['anapana-instructions-10min.mp3', 'outro-fade-in.mp3'])
+})
 
 /** Speed up silence only. Install network faults after the timer worker has finished. */
 async function startScans(page: Page, pauseAtStart = false) {

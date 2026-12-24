@@ -26,8 +26,9 @@ export function resolveSessionSteps(flow: readonly FlowStep[], config: SessionCo
     .filter(step => step.enabled)
     .map((step, index, steps) => {
       const { fadeInAudioSrc, ...resolvedStep } = step
-      // Fade only the voice that returns after the silent meditation.
-      if (fadeInAudioSrc && steps[index - 1]?.type === 'timer') {
+      const previous = steps[index - 1]
+      // Fade only the voice that returns after silent practice, whether a timer or a recording kept the silence.
+      if (fadeInAudioSrc && (previous?.type === 'timer' || previous?.endsInSilentPractice)) {
         return { ...resolvedStep, audioSrc: fadeInAudioSrc }
       }
       return resolvedStep

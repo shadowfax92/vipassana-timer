@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { audioCatalog } from '../src/audioCatalog'
 import { MAX_PARTS, PART_LABELS, resolveParts } from '../src/lib/guidedSessions'
@@ -13,6 +14,7 @@ const down: SessionPart = { kind: 'scan-down', minutes: 20 }
 const up: SessionPart = { kind: 'scan-up', minutes: 20 }
 const down10: SessionPart = { kind: 'scan-down', minutes: 10 }
 const up10: SessionPart = { kind: 'scan-up', minutes: 10 }
+const anapana: SessionPart = { kind: 'anapana', minutes: 10 }
 const EXAMPLE = [silence(10), down, silence(10), up]
 const OWNER = [silence(10), down, silence(5), up]
 
@@ -111,6 +113,54 @@ describe('built sessions', () => {
   it('fades the closing chant in only after a silence', () => {
     expect(plan([down, silence(5)]).steps.at(-1)?.audioSrc).toBe('/audio/outro-fade-in.mp3')
     expect(plan([silence(5), down]).steps.at(-1)?.audioSrc).toBe('/audio/outro.mp3')
+  })
+
+  it('plays Anapana as one 10-minute recording, in order with the other parts', () => {
+    const parts = [anapana, silence(10), down10, up10]
+    const started = plan(parts)
+    expect(plays(started)).toEqual([GONG, 'Anapana instructions /audio/anapana-instructions-10min.mp3', 'Silent practice',
+      'Body scan · head to feet /audio/body-scan/scan-down-first-10min.mp3',
+      'Body scan · feet to head /audio/body-scan/scan-up-10min.mp3', CHANT])
+    expect(rows(started)).toEqual(['Opening gong 01:01', 'Anapana instructions 10:00', 'Silent practice 10:00',
+      'Body scan · head to feet 10:00', 'Body scan · feet to head 10:00', 'Closing chant 01:32'])
+    expect([formatCountdown(started.totalSeconds), formatDuration(started.totalSeconds)]).toEqual(['42:33', '43 min'])
+    expect(resolveParts(parts).map(part => formatDuration(part.seconds))).toEqual(['10 min', '10 min', '10 min', '10 min'])
+    expect(outlineProgress(started, 'part_2')).toEqual([
+      { label: 'Anapana instructions', seconds: 600, state: 'done' }, { label: 'Silent practice', seconds: 600, state: 'current' },
+      expect.objectContaining({ label: 'Body scan · head to feet', state: 'upcoming' }),
+      expect.objectContaining({ label: 'Body scan · feet to head', state: 'upcoming' })])
+    expect(plays(plan([up10, anapana])).slice(1, -1)).toEqual(['Body scan · feet to head /audio/body-scan/scan-up-10min.mp3',
+      'Anapana instructions /audio/anapana-instructions-10min.mp3'])
+  })
+
+  it('does not count Anapana as an earlier head-to-feet scan', () => {
+    expect(scans([anapana, down, anapana, down])).toEqual(['/audio/anapana-instructions-10min.mp3', '/audio/body-scan/scan-first-20min.mp3',
+      '/audio/anapana-instructions-10min.mp3', '/audio/body-scan/scan-again-20min.mp3'])
+  })
+
+  it('fades in only the first closing voice after Anapana, whose last minutes are silent', () => {
+    const ending = (parts: SessionPart[], enableClosingPrayer: boolean) => plan(parts, { enableClosingPrayer }).steps
+      .slice(enableClosingPrayer ? -2 : -1).map(step => step.audioSrc)
+    expect(ending([down10, anapana], true)).toEqual(['/audio/chanting/closing-prayer-fade-in.mp3', '/audio/outro.mp3'])
+    expect(ending([down10, anapana], false)).toEqual(['/audio/outro-fade-in.mp3'])
+    expect(ending([anapana, down10], true)).toEqual(['/audio/chanting/closing-prayer.mp3', '/audio/outro.mp3'])
+    expect(ending([anapana, down10], false)).toEqual(['/audio/outro.mp3'])
+  })
+
+  it('counts the whole 10 minutes of Anapana toward the 180', () => {
+    expect(formatDuration(plan([anapana, silence(167)]).totalSeconds)).toBe('180 min')
+    expect(built([anapana, silence(168)])).toMatchObject({ ok: false, message: TOO_LONG_MESSAGE })
+  })
+
+  // Resume and Retry seek to a saved position. A variable-bitrate MP3 has only a coarse
+  // seek table, so the part would end late and disagree with the countdown and total.
+  it('ships Anapana as exactly 10 minutes at a constant bitrate', () => {
+    expect(audioCatalog.anapanaInstructions10.durationSeconds).toBe(600)
+    const header = readFileSync(new URL('../public' + audioCatalog.anapanaInstructions10.audioSrc, import.meta.url))
+      .subarray(0, 256).toString('latin1')
+    // LAME tags constant-bitrate files "Info" and variable-bitrate files "Xing".
+    expect(header).toContain('Info')
+    expect(header).not.toContain('Xing')
   })
 
   it('leaves the gong out when skipped, and adds nothing else between parts', () => {

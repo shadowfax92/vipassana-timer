@@ -146,7 +146,7 @@ export function SessionSetup(props: SetupProps) {
                   <span className="part-number" aria-hidden="true">{index + 1}</span>
                   <span className="part-label">{label}</span><span className="part-minutes">{formatDuration(seconds)}</span>
                 </li>)}
-              </ol> : <p className="supporting">Nothing here yet. Tap Customize to add silence and body scans.</p>}
+              </ol> : <p className="supporting">Nothing here yet. Tap Customize to add silence, Anapana instructions and body scans.</p>}
             </div> : guided.note && <p className="supporting">{guided.note}</p>}
           </section>
         </>}

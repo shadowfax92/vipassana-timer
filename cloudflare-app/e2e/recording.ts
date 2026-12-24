@@ -5,6 +5,8 @@ import type { Page } from '@playwright/test'
 declare global {
   interface Window {
     recording: HTMLMediaElement
+    /** File name of every play call, in order. A Resume or Retry adds its file again. */
+    played: string[]
     naturalEnds: number
     closingStarts: number
     scanStarts: number[]
@@ -19,10 +21,12 @@ export async function observeRecordings(page: Page, pauseAtStart = false) {
   await page.addInitScript(pauseAtStart => {
     const play = HTMLMediaElement.prototype.play
     window.scanStarts = []
+    window.played = []
     window.naturalEnds = window.closingStarts = 0
     HTMLMediaElement.prototype.play = function () {
       if (this.src.endsWith('.mp3')) {
         window.recording = this
+        window.played.push(this.src.split('/').pop()!)
         if (this.src.endsWith('/outro.mp3')) window.closingStarts++
       }
       const started = play.call(this)

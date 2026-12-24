@@ -1,7 +1,7 @@
 import type { SessionConfig } from '../types'
 
 export type Theme = 'light' | 'dark'
-import { GUIDED_SESSIONS, MAX_PARTS, SCAN_MINUTES } from './guidedSessions'
+import { ANAPANA_MINUTES, GUIDED_SESSIONS, MAX_PARTS, SCAN_MINUTES } from './guidedSessions'
 import type { GuidedSessionId, SessionPart } from './guidedSessions'
 import { MAX_MINUTES, MIN_MINUTES } from './sessionPlan'
 
@@ -60,6 +60,10 @@ export function readPreferences(cookie: string, theme: Theme = 'dark'): Preferen
     }
   } catch { return defaults }
 }
+/**
+ * Every part kind needs a branch here. A kind without one is dropped, so its parts
+ * disappear on the next load, and the compiler does not report it.
+ */
 function readParts(value: unknown): SessionPart[] {
   if (!Array.isArray(value)) return []
   return value.flatMap((entry: unknown): SessionPart[] => {
@@ -70,6 +74,7 @@ function readParts(value: unknown): SessionPart[] {
       const scanMinutes = minutes === undefined ? 20 : SCAN_MINUTES.find(option => option === minutes)
       return scanMinutes ? [{ kind, minutes: scanMinutes }] : []
     }
+    if (kind === 'anapana') return minutes === ANAPANA_MINUTES ? [{ kind, minutes }] : []
     if (kind === 'silence' && typeof minutes === 'number' && Number.isInteger(minutes)
       && minutes >= MIN_MINUTES && minutes <= MAX_MINUTES) return [{ kind, minutes }]
     return []

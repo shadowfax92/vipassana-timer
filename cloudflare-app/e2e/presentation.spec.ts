@@ -30,12 +30,23 @@ test('only the iOS host insets content and sheets and keeps minutes editable', a
   })
   expect((await page.locator('.masthead').boundingBox())!.y).toBe(86)
   await expect(page.locator('.app')).toHaveCSS('padding-bottom', '58px')
+  // Long Shortcut instructions must not push Done into the home indicator,
+  // even before the user scrolls down to the test controls.
+  const done = page.getByRole('button', { name: 'Done' })
+  await page.getByRole('button', { name: /^Do Not Disturb during sessions/ }).click()
+  const initial = (await done.boundingBox())!
+  expect(initial.y + initial.height).toBeLessThanOrEqual(page.viewportSize()!.height - 58)
+  const testOff = page.getByRole('button', { name: 'Test: off' })
+  await testOff.scrollIntoViewIfNeeded()
+  await expect(testOff).toBeInViewport({ ratio: 1 })
+  expect(await done.boundingBox()).toEqual(initial)
+  await done.click()
+
   await page.locator('.duration-presets button').last().click()
   const input = page.getByLabel('Minutes', { exact: true })
   await expect(input).toHaveCSS('user-select', 'text')
   await input.fill('45')
   await root.evaluate(element => element.style.setProperty('--keyboard', '330px'))
-  const done = page.getByRole('button', { name: 'Done' })
   const box = (await done.boundingBox())!
   expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height - 330)
   await done.click()

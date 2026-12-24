@@ -53,6 +53,14 @@
   max-height: calc(100dvh - var(--safe-top) - 32px);
   padding-bottom: var(--footer-gap);
 }
+/* The Shortcut instructions can fill the screen even on a Pro. Scroll
+   just the instructions and controls so Done never enters the home area. */
+:root[data-host="ios"] .dialog--sheet > .focus-sheet {
+  flex-shrink: 1;
+  overflow-y: auto;
+  overscroll-behavior: none;
+}
+:root[data-host="ios"] .focus-sheet > * { flex-shrink: 0; }
 /* Only the minutes sheet follows the keyboard. Leave a parent parts sheet
    and the page underneath at their existing positions. */
 :root[data-host="ios"] .dialog--sheet:has(.duration-entry) {

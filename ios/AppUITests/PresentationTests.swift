@@ -54,12 +54,19 @@ final class PresentationTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(bell.frame.width, 44)
         XCTAssertGreaterThanOrEqual(bell.frame.height, 44)
         bell.tap()
-        XCTAssertTrue(page.buttons["Close Do Not Disturb"].waitForExistence(timeout: 5))
+        let close = page.buttons["Close Do Not Disturb"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        let done = page.buttons["Done"]
+        let top = close.frame.minY
+        let bottom = done.frame.maxY
+        XCTAssertTrue(done.isHittable)
+        XCTAssertLessThanOrEqual(bottom, app.frame.maxY - 24)
         capture(theme + "-focus")
         page.swipeUp()
-        let done = page.buttons["Done"]
+        XCTAssertEqual(close.frame.minY, top, accuracy: 1)
+        XCTAssertEqual(done.frame.maxY, bottom, accuracy: 1)
+        XCTAssertTrue(page.buttons["Test: off"].isHittable)
         XCTAssertTrue(done.isHittable)
-        XCTAssertLessThanOrEqual(done.frame.maxY, app.frame.maxY - 20)
         capture(theme + "-focus-actions")
         done.tap()
     }

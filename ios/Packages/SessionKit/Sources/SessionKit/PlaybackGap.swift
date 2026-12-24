@@ -4,8 +4,8 @@ import Foundation
 /// A single stopped interval has one journal reason, even across repeated
 /// attempts to recover. Only a silent span can spend time while stopped.
 struct PlaybackGap {
-  // Foreground recovery may be denied while the call is still in progress.
-  // Keep the end notification independent of the current player operation.
+  /// Foreground recovery may be denied while the call is still in progress.
+  /// Keep the end notification independent of the current player operation.
   enum Interruption {
     // Playback was already paused or awaiting Retry. An end notification
     // alone must not override that decision, and Skip must respect the call.

@@ -161,6 +161,9 @@ import Foundation
   }
 
   public func recover() {
+    // Explicit Play releases the user's pause. A call can still prevent
+    // activation, in which case its end should finish this request.
+    if gap?.interruption == .held { gap?.interruption = .awaitingEnd }
     switch gap?.recovery {
     case .resume: resume()
     case .retry: rebuild()
@@ -282,9 +285,11 @@ import Foundation
     let position = currentPosition
     switch event {
     case .interruptionBegan:
-      // A foreground visit during a previous Pause or recovery belongs to
-      // that gap. It cannot authorize a Skip during a newly arriving call.
-      if gap != nil { returnedWhilePaused = false }
+      // A prior Pause or activation cannot authorize Skip during a new call.
+      // A stall probe can be the first sign of this same interruption.
+      if let gap, gap.recovering || (gap.recovery != nil && gap.interruption == nil) {
+        returnedWhilePaused = false
+      }
       // Leave an existing Pause or Retry in control. Remember the call so
       // Skip cannot bypass it. A fallback for this same call keeps its hint.
       if let gap, gap.recovery != nil {
@@ -345,7 +350,7 @@ import Foundation
       if Self.restartAfterReset {
         rebuild(events: events)
       } else {
-        offerRetry(events: events)
+        handleRecoveryFailure(events: events)
       }
     }
   }
@@ -364,10 +369,16 @@ import Foundation
           return
         }
         if since.duration(to: now) >= Self.stallInterval {
-          offerRetry()
+          handleRecoveryFailure()
           return
         }
       case .waitingForReturn:
+        // Foreground may have overtaken a queued interruption. Give a
+        // queued end its turn first, then handle a missing one on this tick.
+        if gap.isSilence, returnedWhilePaused {
+          resume()
+          return
+        }
         if !gap.isSilence, lastMovement.duration(to: now) >= Self.stallInterval {
           self.gap?.phase = .offered(.resume)
           update(at: gap.position, events: [])
@@ -418,7 +429,7 @@ import Foundation
     return [.gapEnded(reason: gap.reason)]
   }
 
-  private func offerRetry(events: [SessionEvent] = []) {
+  private func handleRecoveryFailure(events: [SessionEvent] = []) {
     guard let gap else { return }
     if gap.interruption == .resumeOnFailure {
       self.gap?.interruption = nil
@@ -448,7 +459,7 @@ import Foundation
         self.resume()
       } catch {
         guard let self, self.driver === attempt else { return }
-        self.offerRetry()
+        self.handleRecoveryFailure()
       }
     }
     update(at: gap.position, events: events)
@@ -476,7 +487,7 @@ import Foundation
       guard let self, self.gap?.activation == id else { return }
       switch result {
       case .success: self.continuePlayback()
-      case .failure: self.offerRetry()
+      case .failure: self.handleRecoveryFailure()
       }
     }
   }

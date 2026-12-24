@@ -678,6 +678,61 @@ import XCTest
     }
   }
 
+  func testDelayedInterruptionWithoutEndUsesTheReturnForAPausedSilence() async {
+    let h = Harness()
+    let player = h.player()
+    await player.start([silence(60), recording()])
+    h.driver.tick(10)
+    h.device.receive?(.enteredBackground)
+    h.driver.pause()
+    h.clock.advance(30)
+    h.device.receive?(.becameActive)
+    h.audio.receive?(.interruptionBegan)
+    h.clock.tick(1)
+    XCTAssertEqual(h.driver.starts, [.zero, seconds(41)])
+    XCTAssertEqual(player.snapshot.timeRemaining, 19)
+  }
+
+  func testStallProbeBeforeDelayedInterruptionKeepsTheForegroundReturnForSkip() async {
+    let h = Harness()
+    let player = h.player()
+    await player.start([recording(), silence(60), recording("stereo.mp3")])
+    h.device.receive?(.enteredBackground)
+    h.driver.pause()
+    h.clock.advance(15)
+    h.device.receive?(.becameActive)
+    h.clock.tick(1)
+    h.audio.receive?(.interruptionBegan)
+    h.clock.tick(5)
+    XCTAssertEqual(player.snapshot.progress.recovery, .resume)
+    player.skip()
+    XCTAssertTrue(h.driver.isPlaying)
+    XCTAssertEqual(h.driver.position, seconds(5.25))
+  }
+
+  func testExplicitResumeReleasesPauseButRetainsTheHintAcrossADeniedSkip() async {
+    let h = Harness()
+    let player = h.player()
+    await player.start([recording(), silence(60), recording("stereo.mp3")])
+    player.pause()
+    h.audio.receive?(.interruptionBegan)
+    h.device.receive?(.becameActive)
+    h.audio.duringActivation = { [weak player, weak h] in
+      h?.audio.duringActivation = nil
+      player?.skip()
+    }
+    h.audio.activationError = PlanError.invalidPlan
+    player.recover()
+    XCTAssertEqual(player.snapshot.progress.recovery, .retry)
+    XCTAssertFalse(h.driver.isPlaying)
+    h.clock.tick(10)
+    h.audio.activationError = nil
+    h.audio.receive?(.interruptionEnded(shouldResume: true))
+    await awaitRebuild(player)
+    XCTAssertEqual(h.replacement.starts, [seconds(15.25)])
+    XCTAssertEqual(player.snapshot.timeRemaining, 50)
+  }
+
   func testResetDoesNotOverrideUserPauseOrLoseTheNewSkipTarget() async {
     let h = Harness()
     let player = h.player()

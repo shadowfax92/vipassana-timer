@@ -119,7 +119,9 @@ export function PartsEditor({ preferences, onChange, onClose }: {
               setRows(previous => previous.filter(other => other.key !== key))
             }}><Icon name="circle-minus" size={22} /></button>
             <span className="part-label">{label}</span>
-            {part.kind === 'anapana' ? <span className="part-minutes">{part.minutes} min</span> : part.kind === 'silence'
+            {part.kind === 'anapana'
+              ? <span className="part-minutes">{part.minutes} min</span>
+              : part.kind === 'silence'
               ? <div className="plain-select select-wrap part-minutes">
                 <select aria-label={`Minutes of ${label}, part ${index + 1}`} value={part.minutes} onChange={event => {
                   if (event.target.value === 'other') setOtherFor({ key, minutes: part.minutes })

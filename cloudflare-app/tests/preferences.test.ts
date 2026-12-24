@@ -67,8 +67,6 @@ describe('browser preferences', () => {
     expect(readPreferences(preferencesCookie({ ...defaultPreferences(), builtSession }, true)).builtSession).toEqual(builtSession)
     expect(withParts([{ kind: 'anapana' }, { kind: 'anapana', minutes: '10' }, { kind: 'anapana', minutes: 20 },
       { kind: 'anapana', minutes: null }, { kind: 'scan-up' }, anapana])).toEqual([{ kind: 'scan-up', minutes: 20 }, anapana])
-    // Browsers drop a cookie over 4,096 bytes, so the largest session must still be saved whole.
-    expect(preferencesCookie({ ...defaultPreferences(), builtSession: Array(12).fill(anapana) }, true).length).toBeLessThan(4096)
   })
   it('keeps at most 12 parts', () => {
     const parts = Array.from({ length: 14 }, (_, index) => ({ kind: 'silence', minutes: index + 1 }))

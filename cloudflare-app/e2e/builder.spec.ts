@@ -471,8 +471,8 @@ for (const [width, height] of [[402, 874], [320, 568]] as const) {
   })
 }
 
-/** The voice in the Anapana part ends here; recorded silence follows to 10:00. */
-const ANAPANA_VOICE_ENDS = 434.9
+/** The original clip ends here, about nine seconds after its last words. Added silence follows to 10:00. */
+const ANAPANA_CLIP_ENDS = 434.9
 
 /** Media time and the wall clock both run normally here; only seeks shorten the part. */
 async function startAnapana(page: Page, { thenScan }: { thenScan: boolean }) {
@@ -493,6 +493,19 @@ async function startAnapana(page: Page, { thenScan }: { thenScan: boolean }) {
   await expect.poll(() => position(page)).toBeGreaterThan(0)
 }
 
+/** Collect every message the player shows from now on, including one that clears before a test could look. */
+async function observePrompts(page: Page) {
+  const prompts = await page.evaluateHandle(() => {
+    const seen: string[] = []
+    new MutationObserver(() => {
+      const message = document.querySelector('[role="status"]')?.textContent
+      if (message && message !== seen.at(-1)) seen.push(message)
+    }).observe(document.body, { subtree: true, childList: true, characterData: true })
+    return seen
+  })
+  return () => prompts.jsonValue()
+}
+
 async function seekTo(page: Page, seconds: number) {
   await page.evaluate(seconds => { window.recording.currentTime = seconds }, seconds)
   await expect.poll(() => position(page)).toBeGreaterThan(seconds)
@@ -501,11 +514,11 @@ async function seekTo(page: Page, seconds: number) {
 test('Anapana plays once into its silence, resumes there, and hands over at 10:00', async ({ page }) => {
   test.setTimeout(60_000)
   await startAnapana(page, { thenScan: true })
-  await seekTo(page, ANAPANA_VOICE_ENDS - 2)
+  const prompts = await observePrompts(page)
+  await seekTo(page, ANAPANA_CLIP_ENDS - 2)
   // Longer than the player's five-second stall limit, so a silent stretch that looked stalled would show Retry.
-  await expect.poll(() => position(page), { timeout: 15_000 }).toBeGreaterThan(ANAPANA_VOICE_ENDS + 6)
-  await expect(page.getByRole('status')).toBeEmpty()
-  await expect(page.getByRole('button', { name: /Resume recording|Retry recording/ })).toHaveCount(0)
+  await expect.poll(() => position(page), { timeout: 15_000 }).toBeGreaterThan(ANAPANA_CLIP_ENDS + 6)
+  expect(await prompts()).toEqual([])
   expect(await page.evaluate(() => [window.recording.playbackRate, window.recording.loop, window.recording.duration.toFixed(0)]))
     .toEqual([1, false, '600'])
   expect(await page.evaluate(() => window.played)).toEqual(['anapana-instructions-10min.mp3'])
@@ -516,6 +529,7 @@ test('Anapana plays once into its silence, resumes there, and hands over at 10:0
   await page.evaluate(() => window.recording.pause())
   const resume = page.getByRole('button', { name: 'Resume recording' })
   await expect(resume).toBeVisible()
+  expect(await prompts()).toEqual(['Recording paused'])
   const held = await page.evaluate(() => window.recording.currentTime)
   const timer = page.getByRole('timer')
   const shown = await timer.innerText()

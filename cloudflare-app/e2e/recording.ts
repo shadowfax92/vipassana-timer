@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test'
 declare global {
   interface Window {
     recording: HTMLMediaElement
-    /** File name of every play call, in order. A Resume or Retry adds its file again. */
+    /** File name of every MP3 play call, in order. A Resume or Retry adds its file again. */
     played: string[]
     naturalEnds: number
     closingStarts: number

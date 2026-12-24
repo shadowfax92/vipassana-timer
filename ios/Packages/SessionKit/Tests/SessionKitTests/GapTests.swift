@@ -541,17 +541,23 @@ import XCTest
   }
 
   func testDelayedInterruptionAfterPartialProgressPreservesSilentDeadline() async {
-    let h = Harness()
-    let player = h.player()
-    await player.start([silence(1200)])
-    h.driver.tick(240)
-    // A tenth of a second played after the last delivered media sample.
-    h.driver.position = seconds(240.1)
-    h.clock.advance(180)
-    h.audio.receive?(.interruptionBegan)
-    h.audio.receive?(.interruptionEnded(shouldResume: true))
-    XCTAssertEqual(player.snapshot.timeRemaining, 780)
-    XCTAssertEqual(h.driver.seeks, [seconds(420)])
+    // On wake the watchdog, device event or audio notification may arrive first.
+    for first in ["interruption", "watchdog", "unlock"] {
+      let h = Harness()
+      let player = h.player()
+      await player.start([silence(1200)])
+      h.driver.tick(240)
+      // A tenth of a second played after the last delivered media sample.
+      h.driver.position = seconds(240.1)
+      h.driver.pause()
+      h.clock.advance(180)
+      if first == "watchdog" { h.clock.pulse?() }
+      if first == "unlock" { h.device.receive?(.unlocked) }
+      h.audio.receive?(.interruptionBegan)
+      h.audio.receive?(.interruptionEnded(shouldResume: true))
+      XCTAssertEqual(player.snapshot.timeRemaining, 780, first)
+      XCTAssertEqual(h.driver.seeks, [seconds(420)], first)
+    }
   }
 
   func testDelayedRouteLossCountsTimeWhileAPausedSilentItemWasStationary() async {

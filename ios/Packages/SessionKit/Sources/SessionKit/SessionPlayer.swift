@@ -211,6 +211,21 @@ import Foundation
     lastMovement = clock.now
   }
 
+  // At 1x, the last reported sample plus the additional media played gives
+  // the stop time. A watchdog or unlock callback can see those last frames
+  // before a queued interruption. A paused cursor isn't movement at wakeup.
+  private func estimatedStop(at position: CMTime, by now: ContinuousClock.Instant)
+    -> ContinuousClock.Instant
+  {
+    min(now, lastMovement.advanced(by: .seconds((position - lastPosition).seconds)))
+  }
+
+  private func recordMovement(to position: CMTime) {
+    let now = clock.now
+    lastMovement = driver?.isPlaying == true ? now : estimatedStop(at: position, by: now)
+    lastPosition = position
+  }
+
   private func handle(_ event: PlaybackEvent) {
     guard let timeline else { return }
     switch event {
@@ -244,7 +259,7 @@ import Foundation
     case .unlocked: fact = .deviceUnlocked
     }
     let position = currentPosition
-    if position > lastPosition { checkpoint(position) }
+    if position > lastPosition { recordMovement(to: position) }
     update(at: position, events: enteredSpans(through: timeline.index(at: position)) + [fact])
   }
 
@@ -334,7 +349,7 @@ import Foundation
     let position = currentPosition
     if position > lastPosition {
       if driver?.isPlaying == true { confirmedPosition = position.seconds }
-      checkpoint(position)
+      recordMovement(to: position)
       update(at: position, events: enteredSpans(through: timeline.index(at: position)))
     } else if lastMovement.duration(to: now) >= Self.stallInterval {
       // Charge silence from the last movement, including the five seconds
@@ -349,12 +364,9 @@ import Foundation
     _ reason: GapReason, phase: PlaybackGap.Phase, at position: CMTime, in timeline: Timeline
   ) -> [SessionEvent] {
     let index = timeline.index(at: position)
-    // A notification can arrive long after playback stopped, even between
-    // progress samples. At 1x the difference between monotonic elapsed and media
-    // advanced is the stationary interval. Explicit pauses start at the tap.
+    // An explicit pause starts at the tap, even after a delayed sample.
     let now = clock.now
-    let advanced = (position - lastPosition).seconds
-    let since = reason == .pause ? now : min(now, lastMovement.advanced(by: .seconds(advanced)))
+    let since = reason == .pause ? now : estimatedStop(at: position, by: now)
     gap = PlaybackGap(
       reason, phase: phase, position: position, span: timeline.spans[index],
       since: since)

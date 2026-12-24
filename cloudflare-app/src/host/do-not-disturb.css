@@ -1,0 +1,30 @@
+/* Mirror the theme control. Wide layouts place the portrait at the left
+   edge of the grid, so leave one button-width plus the grid gap for the bell. */
+[data-host="ios"] .focus-button { position: absolute; left: 0; top: 0; }
+[data-host="ios"] .focus-button[data-enabled="true"] { color: var(--accent); }
+@media (min-width: 640px) {
+  [data-host="ios"] .masthead:has(.focus-button) { padding-left: 60px; }
+}
+
+[data-host="ios"] .focus-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 21px;
+}
+[data-host="ios"] .focus-sheet .supporting { font-size: 14px; line-height: 21px; }
+[data-host="ios"] .focus-result {
+  display: grid;
+  gap: 2px;
+  padding-block: 12px;
+  border-block: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+[data-host="ios"] .focus-result :is(time, span) { font-size: 13px; color: var(--muted); }
+[data-host="ios"] .focus-setup h3 { margin: 0 0 4px; font-size: 17px; line-height: 24px; font-weight: 500; }
+[data-host="ios"] .focus-setup ol { display: grid; gap: 6px; margin: 8px 0 0; padding-left: 20px; }
+[data-host="ios"] .focus-setup li { padding-left: 4px; color: var(--muted); }
+[data-host="ios"] .focus-setup b { color: var(--text); font-weight: 500; }
+[data-host="ios"] .focus-sheet .secondary-button { min-height: 46px; padding: 8px; font-size: 15px; }
+[data-host="ios"] .focus-tests { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }

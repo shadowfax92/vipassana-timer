@@ -480,7 +480,10 @@ import XCTest
     let player = h.player()
     await player.start([recording(), silence(30), recording("stereo.mp3")])
     h.audio.receive?(.interruptionBegan)
+    h.clock.tick(6)
+    XCTAssertEqual(player.snapshot.progress.recovery, .resume)
     player.skip()
+    XCTAssertNil(player.snapshot.progress.recovery)
     h.clock.tick(10)
     XCTAssertEqual(player.snapshot.timeRemaining, 20)
     XCTAssertFalse(h.driver.isPlaying)
@@ -535,6 +538,20 @@ import XCTest
       }
       XCTAssertEqual(player.snapshot.timeRemaining, 780)
     }
+  }
+
+  func testDelayedInterruptionAfterPartialProgressPreservesSilentDeadline() async {
+    let h = Harness()
+    let player = h.player()
+    await player.start([silence(1200)])
+    h.driver.tick(240)
+    // A tenth of a second played after the last delivered media sample.
+    h.driver.position = seconds(240.1)
+    h.clock.advance(180)
+    h.audio.receive?(.interruptionBegan)
+    h.audio.receive?(.interruptionEnded(shouldResume: true))
+    XCTAssertEqual(player.snapshot.timeRemaining, 780)
+    XCTAssertEqual(h.driver.seeks, [seconds(420)])
   }
 
   func testDelayedRouteLossCountsTimeWhileAPausedSilentItemWasStationary() async {

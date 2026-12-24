@@ -60,7 +60,7 @@ if [[ "${DV_BACKGROUND_HOUR:-}" == 1 ]]; then
     # and build products separate from the normal suite in this worktree.
     derived="$derived/BackgroundHour-$udid"
     set -- -only-testing:AppUITests/SittingTests/testBackgroundHour \
-        'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DV_BACKGROUND_HOUR' \
+        "SWIFT_ACTIVE_COMPILATION_CONDITIONS=\$(inherited) DV_BACKGROUND_HOUR" \
         -test-timeouts-enabled NO "$@"
 fi
 

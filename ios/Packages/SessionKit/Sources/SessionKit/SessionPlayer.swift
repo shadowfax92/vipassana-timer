@@ -124,11 +124,12 @@ import Foundation
     let jump: [SessionEvent] = [.skipped(index: index), .spanEntered(index: index + 1)]
     checkpoint(span.start)
     if let gap, gap.interrupted || gap.activation != nil || driver == nil || rebuildTask != nil {
-      // A skip during a call, activation or rebuild retargets the same gap. Wait for
-      // audio to be available before seeking or starting the next step.
+      // Skip retargets the gap. Showing Resume during a long call doesn't
+      // grant permission to play the next span or rebuild the audio session.
+      let phase: PlaybackGap.Phase = gap.interrupted ? .interrupted : gap.phase
       self.gap = PlaybackGap(
-        gap.reason, phase: gap.phase, position: span.start, span: span, since: clock.now)
-      if gap.recovery != nil {
+        gap.reason, phase: phase, position: span.start, span: span, since: clock.now)
+      if !gap.interrupted && gap.recovery != nil {
         rebuild(events: entries + jump)
       } else {
         update(at: span.start, events: entries + jump)
@@ -266,11 +267,7 @@ import Foundation
       let events = openGap(.interruption, phase: .interrupted, at: position, in: timeline)
       update(at: position, events: events)
     case .interruptionEnded(let shouldResume):
-      guard let gap else { return }
-      switch gap.phase {
-      case .interrupted, .interruptedWithResume: break
-      default: return
-      }
+      guard let gap, gap.interrupted else { return }
       if shouldResume {
         resume()
       } else if !gap.isSilence {
@@ -352,11 +349,12 @@ import Foundation
     _ reason: GapReason, phase: PlaybackGap.Phase, at position: CMTime, in timeline: Timeline
   ) -> [SessionEvent] {
     let index = timeline.index(at: position)
-    // iOS may deliver the notification only after a long suspension. When
-    // media hasn't moved, charge the stationary interval to silent practice.
-    // A user pause always starts now, even between adjacent progress updates.
+    // A notification can arrive long after playback stopped, even between
+    // progress samples. At 1x the difference between monotonic elapsed and media
+    // advanced is the stationary interval. Explicit pauses start at the tap.
     let now = clock.now
-    let since = reason != .pause && position == lastPosition ? lastMovement : now
+    let advanced = (position - lastPosition).seconds
+    let since = reason == .pause ? now : min(now, lastMovement.advanced(by: .seconds(advanced)))
     gap = PlaybackGap(
       reason, phase: phase, position: position, span: timeline.spans[index],
       since: since)

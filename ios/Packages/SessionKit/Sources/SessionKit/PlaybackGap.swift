@@ -39,8 +39,10 @@ struct PlaybackGap {
   var isSilence: Bool { deadline != nil }
 
   var interrupted: Bool {
-    if case .interrupted = phase { return true }
-    return false
+    switch phase {
+    case .interrupted, .interruptedWithResume: return true
+    default: return false
+    }
   }
 
   var probing: Bool {

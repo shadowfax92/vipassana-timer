@@ -2,10 +2,10 @@ import { useState, useSyncExternalStore } from 'react'
 import { Dialog } from '../components/Dialog'
 import { Icon } from '../components/Icon'
 import { native, send } from './bridge'
-import type { FocusState } from './contract'
+import type { FocusOutcome, FocusState } from './contract'
 import './do-not-disturb.css'
 
-const outcomes: Record<string, string> = {
+const outcomes: Record<FocusOutcome, string> = {
   waiting: 'Waiting for Shortcuts to reply…',
   on: 'The Shortcut turned on Do Not Disturb with a time limit.',
   kept: 'A Focus was already on. We left it alone and won’t switch it off.',
@@ -26,11 +26,13 @@ const outcomes: Record<string, string> = {
 function LastResult({ focus }: { focus: FocusState }) {
   const { lastOutcome, lastError, checkedAt } = focus
   const date = checkedAt && new Date(checkedAt)
+  // A saved report can outlive the app version that wrote it.
+  const message = lastOutcome && Object.hasOwn(outcomes, lastOutcome) ? outcomes[lastOutcome] : outcomes.unexpected
   return <div className="focus-result" role="status">
     {date && Number.isFinite(date.getTime()) && <time dateTime={checkedAt}>
       {date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
     </time>}
-    {lastOutcome ? outcomes[lastOutcome] ?? outcomes.unexpected : 'No tests or sessions with Shortcuts yet.'}
+    {lastOutcome ? message : 'No tests or sessions with Shortcuts yet.'}
     {lastError && <span>{lastError}</span>}
   </div>
 }

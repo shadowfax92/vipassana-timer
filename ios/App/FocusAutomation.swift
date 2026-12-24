@@ -27,6 +27,13 @@ final class FocusAutomation {
         var ownership: Ownership?
     }
 
+    /// Constrain new reports to the v1 messages. The persisted value remains
+    /// a string so an unfamiliar report never invalidates consent or cleanup.
+    private enum Outcome: String {
+        case waiting, on, kept, off, cancelled, error, unexpected, mismatch, noAnswer
+        case unavailable, rehearsal, inactive, expired, unowned, busy
+    }
+
     private enum Action {
         case turnOn(Ownership), turnOff, setup
 
@@ -64,7 +71,7 @@ final class FocusAutomation {
         self.now = now
         key = rehearsal ? "rehearsalFocus" : "sessionFocus"
         record = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Record.self, from: $0) } ?? Record()
-        if state.lastOutcome == "waiting" { report("noAnswer") }
+        if state.lastOutcome == Outcome.waiting.rawValue { report(.noAnswer) }
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -85,14 +92,14 @@ final class FocusAutomation {
 
     func test(_ action: BridgeRequest.FocusAction) {
         guard pending == nil else { return }
-        guard !inSession else { return report("busy") }
+        guard !inSession else { return report(.busy) }
         switch action {
         case .on:
             dispatch(.turnOn(Ownership(started: now(), minutes: 1, test: true)))
         case .off:
             // The Shortcut's off branch is unconditional. Never let a test
             // clear a prior Focus or spend a session's cleanup permission.
-            guard record.ownership?.test == true else { return report("unowned") }
+            guard record.ownership?.test == true else { return report(.unowned) }
             turnOff()
         }
     }
@@ -117,7 +124,7 @@ final class FocusAutomation {
             guard state.enabled, pending == nil else { return }
             // The web planner caps a sitting at three hours. Reject outliers
             // before converting untrusted JSON numbers to Int.
-            guard remaining > 0, remaining <= 180 * 60 else { return report("unexpected") }
+            guard remaining > 0, remaining <= 180 * 60 else { return report(.unexpected) }
             let minutes = Int(ceil(remaining / 60)) + 1
             dispatch(.turnOn(Ownership(started: now(), minutes: minutes, test: false)))
         case .complete, .idle, .error:
@@ -151,7 +158,7 @@ final class FocusAutomation {
         // Spend the grant before leaving the process. An error, crash or lost
         // reply cannot safely distinguish a failed switch from a successful one.
         record.ownership = nil
-        guard grant.valid(at: now()) else { return report("expired") }
+        guard grant.valid(at: now()) else { return report(.expired) }
         dispatch(.turnOff)
     }
 
@@ -159,7 +166,7 @@ final class FocusAutomation {
         guard opener?.available == true else {
             record.state.enabled = false
             record.ownership = nil
-            report(opener == nil ? "rehearsal" : "unavailable")
+            report(opener == nil ? .rehearsal : .unavailable)
             return false
         }
         return true
@@ -169,7 +176,7 @@ final class FocusAutomation {
         guard pending == nil else { return }
         // Do not open another app unexpectedly halfway through a sitting if
         // the phone locked while preparing. Only cleanup waits for activation.
-        guard active else { return report("inactive") }
+        guard active else { return report(.inactive) }
         guard available(), let opener else { return }
         let request = Pending(action: action, started: now())
         let url: URL
@@ -183,7 +190,7 @@ final class FocusAutomation {
         pending = request
         let id = request.shortcut.id
         expire(id, after: .seconds(60))
-        if action.expectsCallback { report("waiting") }
+        if action.expectsCallback { report(.waiting) }
         opener.open(url) { [weak self] opened in
             // The callback can arrive even before UIKit reports success.
             guard let self, self.pending?.shortcut.id == id else { return }
@@ -191,7 +198,7 @@ final class FocusAutomation {
                 self.retire()
                 self.record.ownership = nil
                 self.record.state.enabled = false
-                self.report("unavailable")
+                self.report(.unavailable)
             } else if case .setup = action {
                 self.retire()
                 self.cleanUpIfNeeded()
@@ -205,22 +212,22 @@ final class FocusAutomation {
         let age = now().timeIntervalSince(request.started)
         guard !request.superseded, age >= 0, age < 60 else {
             retire()
-            return report("noAnswer")
+            return report(.noAnswer)
         }
         if response == .mismatch {
             pending?.mismatch = true
-            return report("mismatch")
+            return report(.mismatch)
         }
         retire()
         switch (request.action, response) {
         case (.turnOn(let grant), .on) where grant.valid(at: now()):
             record.ownership = grant
-            report("on")
-        case (.turnOn, .kept): report("kept")
-        case (.turnOff, .off): report("off")
-        case (_, .cancelled): report("cancelled")
-        case (_, .error(let message)): report("error", error: message)
-        default: report("unexpected")
+            report(.on)
+        case (.turnOn, .kept): report(.kept)
+        case (.turnOff, .off): report(.off)
+        case (_, .cancelled): report(.cancelled)
+        case (_, .error(let message)): report(.error, error: message)
+        default: report(.unexpected)
         }
     }
 
@@ -230,7 +237,7 @@ final class FocusAutomation {
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self, let request = self.pending, request.shortcut.id == id else { return }
             self.retire()
-            if request.action.expectsCallback && !request.mismatch { self.report("noAnswer") }
+            if request.action.expectsCallback && !request.mismatch { self.report(.noAnswer) }
             self.cleanUpIfNeeded()
         }
     }
@@ -241,8 +248,8 @@ final class FocusAutomation {
         pending = nil
     }
 
-    private func report(_ outcome: String, error: String? = nil) {
-        record.state.lastOutcome = outcome
+    private func report(_ outcome: Outcome, error: String? = nil) {
+        record.state.lastOutcome = outcome.rawValue
         record.state.lastError = error
         record.state.checkedAt = now().ISO8601Format()
         publish()

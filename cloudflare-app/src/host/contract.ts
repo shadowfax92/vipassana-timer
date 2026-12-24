@@ -13,10 +13,14 @@ export interface SessionSnapshot {
   errorMessage: string | null
 }
 
+export type FocusOutcome =
+  | 'waiting' | 'on' | 'kept' | 'off' | 'cancelled' | 'error' | 'unexpected' | 'mismatch' | 'noAnswer'
+  | 'unavailable' | 'rehearsal' | 'inactive' | 'expired' | 'unowned' | 'busy'
+
 export interface FocusState {
   enabled: boolean
   shortcutName: string
-  lastOutcome: string | null
+  lastOutcome: FocusOutcome | null
   lastError: string | null
   checkedAt: string | null
 }

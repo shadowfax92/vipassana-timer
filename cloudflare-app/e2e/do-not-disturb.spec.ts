@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import type { FocusState } from '../src/host/contract'
+import type { FocusOutcome, FocusState } from '../src/host/contract'
 import { examples, installNative, requests } from './native'
 
 const bell = (page: Page) => page.getByRole('button', { name: /^Do Not Disturb during sessions/ })
@@ -82,17 +82,17 @@ test('each Shortcut outcome shows a dated report and a next step where needed', 
   await installNative(page)
   await bell(page).click()
   const status = page.getByRole('dialog').getByRole('status')
-  const messages = {
+  const messages: Record<FocusOutcome, string> = {
     waiting: 'Waiting for Shortcuts', on: 'turned on Do Not Disturb', kept: 'left it alone', off: 'turned off Do Not Disturb',
     cancelled: 'allow it to finish', error: 'Check its name and actions', unexpected: 'Check the Stop and Output',
     mismatch: 'Ignored a reply', noAnswer: 'No reply from Shortcuts', inactive: 'wasn’t active',
     expired: 'time limit passed', unowned: 'Nothing to switch off', busy: 'End your session',
     rehearsal: 'disabled in rehearsal', unavailable: 'Install Apple’s Shortcuts app',
   }
-  for (const [lastOutcome, text] of Object.entries(messages)) {
+  for (const lastOutcome of Object.keys(messages) as FocusOutcome[]) {
     await pushFocus(page, { lastOutcome, lastError: lastOutcome === 'error' ? 'Shortcut not found' : null,
       enabled: lastOutcome !== 'unavailable' })
-    await expect(status).toContainText(text)
+    await expect(status).toContainText(messages[lastOutcome])
     await expect(status.locator('time')).toHaveAttribute('datetime', examples['focus.state'].focus.checkedAt!)
     await expect(status.locator('time')).toContainText('2026')
     if (lastOutcome === 'error') await expect(status).toContainText('Shortcut not found')

@@ -31,7 +31,9 @@ struct SessionUpdate {
   let wallNow: Date
 }
 
+/// Sinks receive a transition before the player queues it for UI observers.
+/// Calling back into the player synchronously here would deliver later snapshots
+/// first. Issue commands only from later events and keep the player reference weak.
 @MainActor protocol SessionSink: AnyObject {
-  // Remote commands may call pause/recover. Keep any stored reference weak.
   func receive(_ update: SessionUpdate, from player: SessionPlayer)
 }

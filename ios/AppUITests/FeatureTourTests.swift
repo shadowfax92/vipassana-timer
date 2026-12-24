@@ -49,9 +49,7 @@ final class FeatureTourTests: XCTestCase {
     private func launch(reset: Bool = true, empty: Bool = false, seconds: Int = 30) {
         continueAfterFailure = false
         if !reset { app.terminate() }
-        app.launchEnvironment = ["DV_REHEARSAL_SECONDS": String(seconds), "DV_EMPTY_AUDIO": empty ? "1" : "0",
-                                 "DV_RESET_PREFERENCES": reset ? "1" : "0"]
-        app.launch()
+        app.launchRehearsal(seconds: seconds, reset: reset, empty: empty)
         expect(page.staticTexts["Daily Vipassana"])
     }
 

@@ -21,9 +21,7 @@ final class PresentationTests: XCTestCase {
 
     private func launch() {
         continueAfterFailure = false
-        app.launchEnvironment["DV_REHEARSAL_SECONDS"] = "30"
-        app.launchEnvironment["DV_RESET_PREFERENCES"] = "1"
-        app.launch()
+        app.launchRehearsal()
         XCTAssertTrue(page.staticTexts["Meditation duration"].waitForExistence(timeout: 15))
     }
 
@@ -82,8 +80,7 @@ final class PresentationTests: XCTestCase {
         XCTAssertTrue(page.buttons[savedLabel].waitForExistence(timeout: 5))
         capture(theme + "-toggle")
         app.terminate()
-        app.launchEnvironment.removeValue(forKey: "DV_RESET_PREFERENCES")
-        app.launch()
+        app.launchRehearsal(reset: false)
         XCTAssertTrue(page.buttons[savedLabel].waitForExistence(timeout: 15))
         capture(theme + "-setup")
         checkFocusSheet(theme: theme)

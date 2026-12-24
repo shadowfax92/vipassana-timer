@@ -10,10 +10,7 @@ final class SittingTests: XCTestCase {
 
     private func launch(seconds: Int = 12, empty: Bool = false) {
         continueAfterFailure = false
-        app.launchEnvironment["DV_REHEARSAL_SECONDS"] = String(seconds)
-        app.launchEnvironment["DV_EMPTY_AUDIO"] = empty ? "1" : "0"
-        app.launchEnvironment["DV_RESET_PREFERENCES"] = "1"
-        app.launch()
+        app.launchRehearsal(seconds: seconds, empty: empty)
         expect(page.staticTexts["Meditation duration"])
     }
 
@@ -44,8 +41,7 @@ final class SittingTests: XCTestCase {
     /// the exported journal separately for timing, gaps and background events.
     func testBackgroundHour() async throws {
         continueAfterFailure = false
-        app.launchEnvironment = ["DV_REHEARSAL_SECONDS": "full", "DV_RESET_PREFERENCES": "1"]
-        app.launch()
+        app.launchRehearsal(seconds: nil)
         expect(page.buttons["Start session 60 min"])
         start()
         expect(page.staticTexts["Starting Gong"])
@@ -200,8 +196,7 @@ final class SittingTests: XCTestCase {
         expect(page.buttons["End session"])
         app.terminate()
 
-        app.launchEnvironment.removeValue(forKey: "DV_RESET_PREFERENCES")
-        app.launch()
+        app.launchRehearsal(seconds: 12, reset: false)
         expect(page.staticTexts["Guided session"])
         expect(choice("Guided session", value: "Build your own"))
         expect(choice("Opening gong", value: "Skip"))

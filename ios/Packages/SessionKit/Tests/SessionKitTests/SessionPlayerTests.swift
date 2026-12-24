@@ -3,6 +3,19 @@ import XCTest
 @testable import SessionKit
 
 @MainActor final class SessionPlayerTests: XCTestCase {
+  func testOnlyMediaProgressCanConfirmPlaybackForAnExternalHandoff() async {
+    let h = Harness()
+    let player = h.player()
+    await player.start([recording(), silence(30)])
+    XCTAssertNil(player.confirmedPosition)
+    player.skip()
+    XCTAssertNil(player.confirmedPosition)
+    h.driver.tick(5.5)
+    XCTAssertEqual(player.confirmedPosition, 5.5)
+    player.stop()
+    XCTAssertNil(player.confirmedPosition)
+  }
+
   func testPauseRecoverAndNaturalCompletion() async throws {
     let h = Harness()
     let player = h.player()

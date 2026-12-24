@@ -40,10 +40,15 @@ final class SessionBridge: NSObject, WKScriptMessageHandlerWithReply {
             // Only real player transitions drive automation, never a replay to
             // a new page. Observe completion even while the page is suspended.
             // Stop owns idle explicitly to distinguish a replacement Start.
-            // SessionKit's first active snapshot is at zero, so all planned
-            // seconds remain. Snapshot timeRemaining covers only one silence.
-            if snapshot.status != .idle {
-                self.focus.sessionChanged(snapshot.status, remaining: self.plan?.totalSeconds ?? 0)
+            switch snapshot.status {
+            case .active:
+                // AVPlayer can still be preparing its item after play(). Wait
+                // for actual movement, including when the first span is silent.
+                guard let position = self.player.confirmedPosition, let plan = self.plan else { return }
+                self.focus.sessionChanged(.active, remaining: plan.totalSeconds - position)
+            case .complete, .error:
+                self.focus.sessionChanged(snapshot.status, remaining: 0)
+            case .idle: break
             }
         }
     }

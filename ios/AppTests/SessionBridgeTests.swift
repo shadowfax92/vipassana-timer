@@ -135,10 +135,24 @@ final class SessionBridgeTests: XCTestCase {
             shortcuts.opens = expected != "unavailable"
             _ = try await post(ContractExamples.read("focus.setEnabled"), to: view)
             _ = try await view.evaluateJavaScript("events.length = 0")
+            let previous = shortcuts.urls.count
             let reply = try await post(start, to: view)
             XCTAssertTrue(reply is NSNull)
             let first = try await view.evaluateJavaScript("events[0].snapshot.status")
             XCTAssertEqual(first as? String, "active")
+            // "active" alone only confirms a request to play. The page must
+            // see the gong advance before the app hands off to Shortcuts.
+            for _ in 0..<60 where shortcuts.urls.count == previous {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTAssertEqual(shortcuts.urls.count, previous + 1)
+            let progressed = try await view.evaluateJavaScript("""
+                (() => {
+                    const handoff = events.findIndex(e => e.focus?.lastOutcome === 'waiting')
+                    return handoff > 0 && events.slice(0, handoff).some(e => e.snapshot?.progress.current > 0)
+                })()
+                """)
+            XCTAssertEqual(progressed as? Bool, true, expected)
             XCTAssertEqual(try shortcuts.parameter("text"), "61")
             let count = shortcuts.urls.count
             switch expected {

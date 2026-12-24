@@ -10,6 +10,10 @@ import Foundation
     timeRemaining: 0, progress: .zero, errorMessage: nil
   )
 
+  /// Last whole-timeline position observed advancing, in seconds. A request
+  /// to play or seek alone cannot confirm playback to a host leaving the app.
+  public private(set) var confirmedPosition: TimeInterval?
+
   private let resources: SessionResources
   private let makeDriver: () -> PlaybackDriver
   private let audioSession: AudioSession
@@ -332,6 +336,7 @@ import Foundation
     }
     let position = currentPosition
     if position > lastPosition {
+      if driver?.isPlaying == true { confirmedPosition = position.seconds }
       checkpoint(position)
       update(at: position, events: enteredSpans(through: timeline.index(at: position)))
     } else if lastMovement.duration(to: now) >= Self.stallInterval {
@@ -521,6 +526,7 @@ import Foundation
     gong.stop()
     if !keepingAudio { releaseAudio() }
     lastPosition = .zero
+    confirmedPosition = nil
   }
 
   private func publish(

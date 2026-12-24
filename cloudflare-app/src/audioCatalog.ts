@@ -25,6 +25,11 @@ export const audioCatalog = {
     "durationSeconds": 434.9,
     "sha256": "d1d576be62bc8819fe9f27a244c1f436c79feb49cceffdb6b45934361f8480a5"
   },
+  "anapanaInstructions10": {
+    "audioSrc": "/audio/anapana-instructions-10min.mp3",
+    "durationSeconds": 600,
+    "sha256": "cfd4ca7d631f670ca77fc539a2d0c62644c551ec96474b0285f9d12b4233d958"
+  },
   "metta": {
     "audioSrc": "/audio/metta.mp3",
     "durationSeconds": 414.014694,

@@ -29,4 +29,32 @@ and measured duration both equal 434.9 seconds. The asset is registered in
 `scripts/audio-metadata.mjs` and the generated `src/audioCatalog.ts`. Planning
 includes the entire recording inside the selected session duration, leaving
 the remaining time for silent practice. The session details and active player
-identify the selected instructions. Guided sessions keep their full recordings.
+identify the selected instructions. The ready-made Guided sessions keep their
+full recordings; only **Build your own** offers these instructions, as below.
+
+## The 10-minute part in Build your own
+
+`public/audio/anapana-instructions-10min.mp3` is the clip above followed by
+silence, exactly **10:00** long. **Build your own** adds it as **Anapana
+instructions**. The voice plays once at normal speed and ends near 7:06; the
+rest is quiet. Keeping the silence inside the recording makes the part one step
+in the player, so the countdown, the total and the next part agree.
+
+- Input: `public/audio/anapana-instructions.mp3`, the clip above, unchanged.
+- SHA-256: `cfd4ca7d631f670ca77fc539a2d0c62644c551ec96474b0285f9d12b4233d958`.
+
+To reproduce it with FFmpeg 8.0.1, from `cloudflare-app/`:
+
+```sh
+ffmpeg -i public/audio/anapana-instructions.mp3 -map 0:a:0 \
+  -af "afade=t=out:st=432.9:d=2,apad=whole_dur=600" -t 600 \
+  -map_metadata -1 -c:a libmp3lame -b:a 96k public/audio/anapana-instructions-10min.mp3
+npm run audio:metadata
+```
+
+- **Keep the bitrate constant.** Resume and Retry seek to a saved position, and
+  a variable-bitrate MP3 has only a coarse seek table. A variable-bitrate
+  version of this file ended up to 87 seconds late in WebKit after a seek.
+- The two-second fade covers only room tone after the last words.
+- The clip is already an MP3, so this is a second lossy encode. 96 kb/s matches
+  the clip's own average rate and keeps the added error 36.8 dB below the signal.

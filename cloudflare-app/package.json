@@ -7,6 +7,7 @@
     "dev": "vite",
     "dev:wrangler": "wrangler pages dev --port 8787",
     "build": "tsc -b && vite build",
+    "build:native": "tsc -b && vite build --mode native",
     "deploy": "npm run build && wrangler pages deploy dist --commit-dirty=true",
     "deploy:staging": "npm run build && wrangler pages deploy dist --branch staging --commit-dirty=true",
     "lint": "eslint .",

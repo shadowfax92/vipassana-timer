@@ -17,6 +17,14 @@ The setup follows [Paper V5](https://app.paper.design/file/01M3JQHDG1JNYNF57JA5M
 - A selected 60-minute Custom sitting budgets recordings plus silent practice to 60 minutes. Silence uses a deadline. Recordings follow media position, so pauses, buffering and Skip can change the estimated finish time.
 - `useSessionEngine` owns step order. `MediaKeepAlive` reuses the audio element primed at Start. `playRecording` offers Resume on pause and Retry after five seconds without forward progress, including during startup. The download can recover on its own. Attempts share one recording completion so Retry keeps the current part and Skip advances once.
 
+## Hosts
+
+The page chooses its host once at module load. In a browser, `useBrowserSessionEngine` owns the audio and timers described above and choices live in a cookie. With both `window.__DV_NATIVE__` and `window.webkit.messageHandlers.dailyVipassana`, the page sets `data-host="ios"` on `<html>` and leaves the browser player unloaded.
+
+On iOS, Start sends the entire plan, including any outline. The page waits for the reply and displays native snapshots in increasing `seq` order. Reloading restores the plan and snapshot from the boot object without restarting playback. The shell stores the exact cookie string for the same preferences reader and receives the theme on launch and changes.
+
+The [v1 JSON examples](../../ios/contract/) are shared with the Playwright fake. After an intentional contract or planner change, run `UPDATE_IOS_CONTRACT=1 npm test -- tests/contract.test.ts` and review the JSON diff. Use `PLAYWRIGHT_PORT` to override the test server's default port of 4178 in parallel worktrees.
+
 ## Responsive layout
 
 The phone artboard is a visual reference, not a fixed app width. `App.css` owns three layouts using the same controls: a compact single column below 640px, a wider content-height column on tablets, and settings beside the finish/Start summary from 1024px. Type, spacing and the active timer scale within readable bounds.

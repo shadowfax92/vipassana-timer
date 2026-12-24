@@ -1,0 +1,66 @@
+{
+  "type": "session.start",
+  "plan": {
+    "mode": "custom",
+    "steps": [
+      {
+        "label": "Starting Gong",
+        "type": "audio",
+        "id": "gong",
+        "enabled": true,
+        "audioSrc": "/audio/gong.mp3",
+        "durationSeconds": 60.033764
+      },
+      {
+        "label": "Intro Chanting",
+        "type": "audio",
+        "fadeInSeconds": 15,
+        "id": "intro",
+        "enabled": true,
+        "audioSrc": "/audio/chanting/default-intro.mp3",
+        "durationSeconds": 177.998367
+      },
+      {
+        "label": "Vipassana instructions",
+        "type": "audio",
+        "id": "instructions",
+        "enabled": true,
+        "audioSrc": "/audio/instructions.mp3",
+        "durationSeconds": 156.003265
+      },
+      {
+        "label": "Meditation",
+        "type": "timer",
+        "id": "meditation",
+        "enabled": true,
+        "durationSeconds": 2530.114446
+      },
+      {
+        "label": "Outro Chanting",
+        "type": "audio",
+        "fadeInSeconds": 0,
+        "id": "outro_chanting",
+        "enabled": true,
+        "audioSrc": "/audio/chanting/default-outro-fade-in.mp3",
+        "durationSeconds": 169.000249
+      },
+      {
+        "label": "Metta",
+        "type": "audio",
+        "id": "metta",
+        "enabled": true,
+        "audioSrc": "/audio/metta.mp3",
+        "durationSeconds": 414.014694
+      },
+      {
+        "label": "Closing",
+        "type": "audio",
+        "id": "outro",
+        "enabled": true,
+        "audioSrc": "/audio/outro.mp3",
+        "durationSeconds": 92.835215
+      }
+    ],
+    "totalSeconds": 3600
+  }
+}

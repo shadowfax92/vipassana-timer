@@ -1,0 +1,79 @@
+{
+  "type": "session.start",
+  "plan": {
+    "mode": "guided",
+    "steps": [
+      {
+        "label": "Opening gong",
+        "type": "audio",
+        "id": "gong",
+        "enabled": true,
+        "audioSrc": "/audio/gong.mp3",
+        "durationSeconds": 60.033764
+      },
+      {
+        "id": "opening_prayer",
+        "label": "Opening prayer",
+        "type": "audio",
+        "enabled": true,
+        "audioSrc": "/audio/chanting/opening-prayer.mp3",
+        "durationSeconds": 177.64
+      },
+      {
+        "id": "part_1",
+        "label": "Body scan · head to feet",
+        "type": "audio",
+        "enabled": true,
+        "audioSrc": "/audio/body-scan/scan-first-20min.mp3",
+        "durationSeconds": 1200
+      },
+      {
+        "id": "part_2",
+        "label": "Silent practice",
+        "type": "timer",
+        "enabled": true,
+        "durationSeconds": 600
+      },
+      {
+        "id": "part_3",
+        "label": "Body scan · feet to head",
+        "type": "audio",
+        "enabled": true,
+        "audioSrc": "/audio/body-scan/scan-up-20min-v2.mp3",
+        "durationSeconds": 1200
+      },
+      {
+        "id": "part_4",
+        "label": "Anapana instructions",
+        "type": "audio",
+        "endsInSilentPractice": true,
+        "enabled": true,
+        "audioSrc": "/audio/anapana-instructions-10min.mp3",
+        "durationSeconds": 600
+      },
+      {
+        "id": "closing_prayer",
+        "label": "Closing prayer",
+        "type": "audio",
+        "enabled": true,
+        "audioSrc": "/audio/chanting/closing-prayer-fade-in.mp3",
+        "durationSeconds": 169.42
+      },
+      {
+        "label": "Closing chant",
+        "type": "audio",
+        "id": "closing",
+        "enabled": true,
+        "audioSrc": "/audio/outro.mp3",
+        "durationSeconds": 92.835215
+      }
+    ],
+    "totalSeconds": 4099.928979,
+    "outline": [
+      "part_1",
+      "part_2",
+      "part_3",
+      "part_4"
+    ]
+  }
+}

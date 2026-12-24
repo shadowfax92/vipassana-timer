@@ -1,0 +1,70 @@
+/* The web view reaches every edge. Keep the Paper layout's original spacing
+   inside the safe area, including where the sticky footer cancels .app padding. */
+:root[data-host="ios"] {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --page-gap: 24px;
+  --footer-gap: calc(var(--page-gap) + var(--safe-bottom));
+  overscroll-behavior: none;
+  touch-action: pan-y;
+}
+:root[data-host="ios"] * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+@media (max-width: 350px) {
+  :root[data-host="ios"] { --page-gap: 20px; }
+}
+:root[data-host="ios"] input {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+/* Keep the page's scroll position independent of WebKit's keyboard pan.
+   The status bar covers only the root background, and the top-layer dialog
+   still dims the entire screen. Mirror Dialog's body lock on this scroller. */
+:root[data-host="ios"] #root {
+  position: fixed;
+  top: calc(var(--safe-top) + var(--pan, 0px));
+  width: 100%;
+  height: calc(100dvh - var(--safe-top));
+  overflow-y: auto;
+  overscroll-behavior: none;
+}
+:root[data-host="ios"] #root:has(dialog[open]) { overflow: hidden; }
+:root[data-host="ios"] .app {
+  min-height: 100%;
+  padding-bottom: var(--footer-gap);
+}
+:root[data-host="ios"] .setup--built .setup-footer {
+  margin-bottom: calc(-1 * var(--footer-gap));
+  padding-bottom: var(--footer-gap);
+}
+
+:root[data-host="ios"] .dialog {
+  overscroll-behavior: none;
+  top: var(--safe-top);
+  bottom: var(--safe-bottom);
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 32px);
+}
+:root[data-host="ios"] .dialog--sheet {
+  bottom: 0;
+  max-height: calc(100dvh - var(--safe-top) - 32px);
+  padding-bottom: var(--footer-gap);
+}
+/* The Shortcut instructions can fill the screen even on a Pro. Scroll
+   just the instructions and controls so Done never enters the home area. */
+:root[data-host="ios"] .dialog--sheet > .focus-sheet {
+  flex-shrink: 1;
+  overflow-y: auto;
+  overscroll-behavior: none;
+}
+:root[data-host="ios"] .focus-sheet > * { flex-shrink: 0; }
+/* Only the minutes sheet follows the keyboard. Leave a parent parts sheet
+   and the page underneath at their existing positions. */
+:root[data-host="ios"] .dialog--sheet:has(.duration-entry) {
+  bottom: var(--keyboard, 0px);
+  max-height: calc(100dvh - var(--safe-top) - var(--keyboard, 0px) - 16px);
+  padding-bottom: calc(var(--page-gap) + max(0px, var(--safe-bottom) - var(--keyboard, 0px)));
+}

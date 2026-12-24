@@ -1,0 +1,13 @@
+{
+  "contract": 1,
+  "platform": "ios",
+  "preferences": null,
+  "session": null,
+  "focus": {
+    "enabled": false,
+    "shortcutName": "Daily Vipassana Focus",
+    "lastOutcome": null,
+    "lastError": null,
+    "checkedAt": null
+  }
+}

@@ -1,8 +1,9 @@
 import CoreMedia
 import Foundation
 
-/// Owns a single sitting. Media time drives all step state. Commands, device
-/// events and driver callbacks meet on the main actor before reaching the UI.
+/// Owns a single sitting across player replacements. The main actor orders
+/// commands, media callbacks and clock samples before either sink or the UI
+/// sees a transition. Only an open gap can override media time.
 @MainActor public final class SessionPlayer {
   public private(set) var snapshot = SessionSnapshot(
     seq: 0, status: .idle, stepIndex: 0, stepId: nil,
@@ -15,9 +16,25 @@ import Foundation
   private let clock: SessionClock
   private let deviceEvents: DeviceEvents
   private let sinks: [SessionSink]
+  private let gong: FailureGong
 
   private var driver: PlaybackDriver?
   private var timeline: Timeline?
+  private var generation = 0
+  private var ownsAudio = false
+  private var rebuildTask: Task<Void, Never>?
+  private var gap: PlaybackGap?
+  private var lastPosition = CMTime.zero
+  private var lastMovement = ContinuousClock.now
+  private static let stallInterval: Duration = .seconds(5)
+
+  // Continue on the speaker after headphone loss. A privacy pause could
+  // otherwise leave the sitter waiting indefinitely for the closing chant.
+  private static let continueOnRouteLoss = true
+  // Treat Start as consent for one automatic restart after a media reset.
+  // Requiring another tap here would interrupt eyes-closed practice.
+  private static let restartAfterReset = true
+
   private struct Subscription {
     weak var token: ObservationToken?
   }
@@ -27,7 +44,8 @@ import Foundation
   public convenience init(resources: SessionResources, journal: JournalLocation = .standard) {
     self.init(
       resources: resources, makeDriver: { AVPlaybackDriver() },
-      audioSession: SystemAudioSession(), clock: SystemClock(),
+      audioSession: SystemAudioSession(continueOnRouteLoss: Self.continueOnRouteLoss),
+      clock: SystemClock(),
       deviceEvents: SystemDeviceEvents(),
       sinks: [NowPlayingSink(), JournalSink(location: journal)]
     )
@@ -36,7 +54,7 @@ import Foundation
   init(
     resources: SessionResources, makeDriver: @escaping () -> PlaybackDriver,
     audioSession: AudioSession, clock: SessionClock, deviceEvents: DeviceEvents,
-    sinks: [SessionSink]
+    sinks: [SessionSink], gong: FailureGong? = nil
   ) {
     self.resources = resources
     self.makeDriver = makeDriver
@@ -44,6 +62,7 @@ import Foundation
     self.clock = clock
     self.deviceEvents = deviceEvents
     self.sinks = sinks
+    self.gong = gong ?? LocalFailureGong()
   }
 
   isolated deinit {
@@ -51,7 +70,7 @@ import Foundation
   }
 
   public func start(_ steps: [SessionStep]) async {
-    if driver != nil { stop() }
+    if driver != nil || timeline != nil || ownsAudio { stop() }
     let attempt = makeDriver()
     driver = attempt
     do {
@@ -61,15 +80,11 @@ import Foundation
       guard driver === attempt else { return }
       try Task.checkCancellation()
       try audioSession.activate()
+      ownsAudio = true
       timeline = plan
-      attempt.onEvent = { [weak self, weak attempt] event in
-        guard let self, let attempt, self.driver === attempt else { return }
-        self.handle(event)
-      }
-      deviceEvents.start { [weak self, weak attempt] event in
-        guard let self, let attempt, self.driver === attempt else { return }
-        self.handle(event)
-      }
+      observe(attempt)
+      subscribe()
+      checkpoint(.zero)
       attempt.play()
       update(at: .zero, events: [.started, .spanEntered(index: 0)])
     } catch {
@@ -83,44 +98,55 @@ import Foundation
   }
 
   public func skip() {
-    guard let driver, let timeline else { return }
-    let position = driver.position
+    guard let timeline else { return }
+    let position = currentPosition
     let index = timeline.index(at: position)
-    var events = enteredSpans(through: index)
-    if snapshot.progress.recovery == .resume { events.append(.gapEnded(reason: .pause)) }
-    events.append(.skipped(index: index))
+    let entries = enteredSpans(through: index)
     guard index + 1 < timeline.spans.count else {
-      finish(.complete, events: events + [.completed], at: position)
+      finish(.complete, events: entries + [.skipped(index: index), .completed], at: position)
       return
     }
-    let target = timeline.spans[index + 1].start
-    driver.seek(to: target)
-    driver.play()
-    update(at: target, events: events + [.spanEntered(index: index + 1)])
+    let span = timeline.spans[index + 1]
+    let jump: [SessionEvent] = [.skipped(index: index), .spanEntered(index: index + 1)]
+    checkpoint(span.start)
+    if let gap, gap.interrupted || driver == nil || rebuildTask != nil {
+      // A skip during a call or rebuild retargets that same gap. Wait for
+      // audio to be available before seeking or starting the next step.
+      self.gap = PlaybackGap(
+        gap.reason, phase: gap.phase, position: span.start, span: span, since: clock.now)
+      if gap.recovery != nil {
+        rebuild(events: entries + jump)
+      } else {
+        update(at: span.start, events: entries + jump)
+      }
+      return
+    }
+    driver?.seek(to: span.start)
+    driver?.play()
+    update(at: span.start, events: entries + closeGap() + jump)
   }
 
   public func stop() {
     guard driver != nil || snapshot.status != .idle else { return }
-    finish(.idle, events: timeline == nil ? [] : [.stopped], at: driver?.position ?? .zero)
+    finish(.idle, events: timeline == nil ? [] : [.stopped], at: currentPosition)
   }
 
   public func pause() {
-    guard let driver, let timeline, snapshot.progress.recovery == nil else { return }
-    let position = driver.position
+    guard let driver, let timeline, gap == nil else { return }
+    let position = currentPosition
     let index = timeline.index(at: position)
     guard case .recording = timeline.spans[index].step.kind else { return }
     driver.pause()
-    update(
-      at: position, recovery: .resume,
-      events: enteredSpans(through: index) + [.gapBegan(reason: .pause)]
-    )
+    let events = openGap(.pause, phase: .offered(.resume), at: position, in: timeline)
+    update(at: position, events: events)
   }
 
   public func recover() {
-    guard let driver, snapshot.progress.recovery == .resume else { return }
-    let position = driver.position
-    driver.play()
-    update(at: position, events: [.gapEnded(reason: .pause)])
+    switch gap?.recovery {
+    case .resume: resume()
+    case .retry: rebuild()
+    case nil: break
+    }
   }
 
   public func addObserver(_ observer: @escaping (SessionSnapshot) -> Void) -> ObservationToken {
@@ -130,13 +156,51 @@ import Foundation
     return token
   }
 
+  // A session subscription outlives a reset, but callbacks from the old
+  // sitting must be inert even if already queued when Stop removed observers.
+  private func subscribe() {
+    let id = generation
+    audioSession.start { [weak self] event in
+      guard let self, self.generation == id else { return }
+      self.handle(event)
+    }
+    deviceEvents.start { [weak self] event in
+      guard let self, self.generation == id else { return }
+      self.handle(event)
+    }
+    clock.start { [weak self] in
+      guard let self, self.generation == id else { return }
+      // Leave the ordinary four updates per second to the media observer.
+      // Poll the driver only after callbacks go quiet or during a gap.
+      if self.gap != nil || self.lastMovement.duration(to: self.clock.now) >= .seconds(1) {
+        self.sample()
+      }
+    }
+  }
+
+  private func observe(_ attempt: PlaybackDriver) {
+    attempt.onEvent = { [weak self, weak attempt] event in
+      guard let self, let attempt, self.driver === attempt else { return }
+      self.handle(event)
+    }
+  }
+
+  // A reset may have already invalidated currentTime or returned it to zero.
+  // The timeline only goes forward, including all user-initiated seeks.
+  private var currentPosition: CMTime {
+    gap?.position ?? max(lastPosition, driver?.position ?? .zero)
+  }
+
+  private func checkpoint(_ position: CMTime) {
+    lastPosition = position
+    lastMovement = clock.now
+  }
+
   private func handle(_ event: PlaybackEvent) {
-    guard let driver, let timeline else { return }
+    guard let timeline else { return }
     switch event {
     case .positionChanged:
-      guard snapshot.progress.recovery == nil else { return }
-      let position = driver.position
-      update(at: position, events: enteredSpans(through: timeline.index(at: position)))
+      sample()
     case .ended:
       let events = enteredSpans(through: timeline.spans.count - 1)
       finish(.complete, events: events + [.completed], at: timeline.duration)
@@ -146,19 +210,212 @@ import Foundation
   }
 
   private func handle(_ event: DeviceEvent) {
-    guard let driver, let timeline else { return }
+    guard let timeline else { return }
     let fact: SessionEvent
     switch event {
-    case .becameActive: fact = .appForegrounded
+    case .becameActive:
+      fact = .appForegrounded
+      // Some interruptions have no end notification. A foreground visit is
+      // sufficient to resume silence, but cannot consent to playing a voice.
+      if let gap, gap.interrupted {
+        if gap.isSilence {
+          resume(events: [fact])
+          return
+        }
+        self.gap?.phase = .offered(.resume)
+      }
     case .enteredBackground: fact = .appBackgrounded
     case .locked: fact = .deviceLocked
     case .unlocked: fact = .deviceUnlocked
     }
-    let position = driver.position
-    update(
-      at: position, recovery: snapshot.progress.recovery,
-      events: enteredSpans(through: timeline.index(at: position)) + [fact]
-    )
+    let position = currentPosition
+    if position > lastPosition { checkpoint(position) }
+    update(at: position, events: enteredSpans(through: timeline.index(at: position)) + [fact])
+  }
+
+  private func handle(_ event: AudioSessionEvent) {
+    guard let timeline else { return }
+    let position = currentPosition
+    switch event {
+    case .interruptionBegan:
+      // An interruption must not undo an explicit pause or retry offer.
+      guard gap?.recovery == nil else { return }
+      if rebuildTask != nil { discardDriver() }
+      driver?.pause()
+      if gap != nil {
+        gap?.phase = .interrupted
+        return
+      }
+      let events = openGap(.interruption, phase: .interrupted, at: position, in: timeline)
+      update(at: position, events: events)
+    case .interruptionEnded(let shouldResume):
+      guard let gap else { return }
+      switch gap.phase {
+      case .interrupted: break
+      case .offered(.resume) where gap.reason == .interruption: break
+      default: return
+      }
+      if shouldResume {
+        resume()
+      } else if !gap.isSilence {
+        self.gap?.phase = .offered(.resume)
+        update(at: position, events: [])
+      }
+    case .routeLost:
+      guard gap == nil, let driver else { return }
+      if !Self.continueOnRouteLoss {
+        pause()
+        return
+      }
+      guard !driver.isPlaying else { return }
+      let events = openGap(
+        .routeLoss, phase: .offered(.resume), at: position, in: timeline,
+        since: position == lastPosition ? lastMovement : clock.now)
+      resume(events: events)
+    case .mediaServicesReset:
+      discardDriver()
+      // Preserve an existing pause, interruption or retry. Its eventual
+      // recovery will notice the missing driver and create a fresh one.
+      if let gap, gap.interrupted || gap.recovery != nil { return }
+      let events =
+        gap == nil
+        ? openGap(.mediaServicesReset, phase: .rebuilding, at: position, in: timeline) : []
+      if Self.restartAfterReset {
+        rebuild(events: events)
+      } else {
+        offerRetry(events: events)
+      }
+    }
+  }
+
+  // Both media callbacks and the independent clock can notice movement.
+  // A delayed wakeup first samples the real player so a starved main thread
+  // alone cannot trigger a retry while audio is advancing normally.
+  private func sample() {
+    guard let timeline else { return }
+    let now = clock.now
+    if let gap {
+      switch gap.phase {
+      case .probing(let since):
+        if let driver, driver.position > gap.position {
+          resume()
+          return
+        }
+        if since.duration(to: now) >= Self.stallInterval {
+          offerRetry()
+          return
+        }
+      case .interrupted:
+        if !gap.isSilence, lastMovement.duration(to: now) >= Self.stallInterval {
+          self.gap?.phase = .offered(.resume)
+          update(at: gap.position, events: [])
+          return
+        }
+      case .offered, .rebuilding: break
+      }
+      if let remaining = gap.remaining(at: now),
+        Int(ceil(remaining.seconds)) != snapshot.timeRemaining
+      {
+        update(at: gap.position, events: [])
+      }
+      return
+    }
+    let position = currentPosition
+    if position > lastPosition {
+      checkpoint(position)
+      update(at: position, events: enteredSpans(through: timeline.index(at: position)))
+    } else if lastMovement.duration(to: now) >= Self.stallInterval {
+      // Charge silence from the last movement, including the five seconds
+      // it took to detect the stall. Only real movement ends the probe.
+      let events = openGap(
+        .stall, phase: .probing(since: now), at: position, in: timeline, since: lastMovement)
+      driver?.play()
+      update(at: position, events: events)
+    }
+  }
+
+  private func openGap(
+    _ reason: GapReason, phase: PlaybackGap.Phase, at position: CMTime, in timeline: Timeline,
+    since: ContinuousClock.Instant? = nil
+  ) -> [SessionEvent] {
+    let index = timeline.index(at: position)
+    gap = PlaybackGap(
+      reason, phase: phase, position: position, span: timeline.spans[index],
+      since: since ?? clock.now)
+    checkpoint(position)
+    return enteredSpans(through: index) + [.gapBegan(reason: reason)]
+  }
+
+  private func closeGap() -> [SessionEvent] {
+    guard let gap else { return [] }
+    self.gap = nil
+    return [.gapEnded(reason: gap.reason)]
+  }
+
+  private func offerRetry(events: [SessionEvent] = []) {
+    guard let gap else { return }
+    discardDriver()
+    self.gap?.phase = .offered(.retry)
+    update(at: gap.position, events: events)
+  }
+
+  private func rebuild(events: [SessionEvent] = []) {
+    guard let timeline, let gap else { return }
+    discardDriver()
+    self.gap?.phase = .rebuilding
+    let attempt = makeDriver()
+    driver = attempt
+    // Never retain the player across asset loading. A stop, new session or
+    // another reset invalidates this attempt before it can reclaim audio.
+    rebuildTask = Task { [weak self, resources] in
+      do {
+        let plan = try await attempt.prepare(timeline.spans.map(\.step), resources: resources)
+        guard let self, self.driver === attempt else { return }
+        self.rebuildTask = nil
+        self.timeline = plan
+        self.observe(attempt)
+        self.resume()
+      } catch {
+        guard let self, self.driver === attempt else { return }
+        self.offerRetry()
+      }
+    }
+    update(at: gap.position, events: events)
+  }
+
+  private func resume(events: [SessionEvent] = []) {
+    guard let gap, let timeline else { return }
+    guard let driver else {
+      rebuild(events: events)
+      return
+    }
+    do {
+      if !gap.probing { try audioSession.activate() }
+    } catch {
+      offerRetry(events: events)
+      return
+    }
+    // A successful stall probe is already moving. Never rewind its first
+    // samples or issue a second play. A rebuilt item starts at zero.
+    let position = gap.probing ? driver.position : gap.position
+    let target = max(position, gap.target(at: clock.now))
+    var facts = events + closeGap()
+    if gap.isSilence, target > position {
+      facts.append(.clockAdjusted(from: gap.position.seconds, to: target.seconds))
+    }
+    facts += enteredSpans(through: timeline.index(at: target))
+    guard target < timeline.duration else {
+      finish(.complete, events: facts + [.completed], at: timeline.duration)
+      return
+    }
+    if gap.probing {
+      if target > position { driver.seek(to: target) }
+    } else {
+      if target != driver.position { driver.seek(to: target) }
+      driver.play()
+    }
+    checkpoint(target)
+    update(at: target, events: facts)
   }
 
   // A delayed UI callback can span multiple short steps. Report every entry
@@ -168,16 +425,16 @@ import Foundation
     return ((snapshot.stepIndex + 1)...index).map { .spanEntered(index: $0) }
   }
 
-  private func update(
-    at position: CMTime, recovery: SessionSnapshot.Recovery? = nil, events: [SessionEvent]
-  ) {
+  private func update(at position: CMTime, events: [SessionEvent]) {
     guard let timeline else { return }
-    let next = timeline.snapshot(at: position, seq: snapshot.seq + 1, recovery: recovery)
+    let next = timeline.snapshot(
+      at: position, seq: snapshot.seq + 1, recovery: gap?.recovery,
+      silenceRemaining: gap?.remaining(at: clock.now))
     publish(next, events: events, timeline: timeline, position: position)
   }
 
   private func fail(_ message: String) {
-    finish(.error, events: [.failed(message)], at: driver?.position ?? .zero, error: message)
+    finish(.error, events: [.failed(message)], at: currentPosition, error: message)
   }
 
   private func finish(
@@ -185,25 +442,54 @@ import Foundation
     error: String? = nil
   ) {
     let plan = timeline
-    tearDown()
+    let facts = closeGap() + events
+    // A failed start is silent. For a failed playing item, detach all of its
+    // callbacks first, then lend the active audio session to one alert.
+    let alert = status == .error && plan != nil
+    tearDown(keepingAudio: alert)
+    if alert {
+      let id = generation
+      gong.play(
+        resources.audioRoot.appendingPathComponent("gong.mp3"),
+        muted: resources.rehearsal?.muted == true
+      ) { [weak self] in
+        guard let self, self.generation == id else { return }
+        self.releaseAudio()
+      }
+    }
     let next = SessionSnapshot(
       seq: snapshot.seq + 1, status: status, stepIndex: 0, stepId: nil,
       timeRemaining: 0, progress: .zero, errorMessage: error
     )
-    publish(next, events: events, timeline: plan, position: position)
+    publish(next, events: facts, timeline: plan, position: position)
   }
 
-  private func tearDown() {
-    // Invalidate callbacks before detaching the item. Release the audio
-    // session last, only if activation succeeded.
+  private func discardDriver() {
+    rebuildTask?.cancel()
+    rebuildTask = nil
     let previous = driver
     driver = nil
     previous?.stop()
+  }
+
+  private func releaseAudio() {
+    guard ownsAudio else { return }
+    ownsAudio = false
+    audioSession.deactivate()
+  }
+
+  private func tearDown(keepingAudio: Bool = false) {
+    generation += 1
+    discardDriver()
     if timeline != nil {
       timeline = nil
+      clock.stop()
       deviceEvents.stop()
-      audioSession.deactivate()
+      audioSession.stop()
     }
+    gong.stop()
+    if !keepingAudio { releaseAudio() }
+    lastPosition = .zero
   }
 
   private func publish(

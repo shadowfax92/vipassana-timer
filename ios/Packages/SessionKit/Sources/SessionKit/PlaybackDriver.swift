@@ -7,11 +7,12 @@ enum PlaybackEvent {
   case failed(String)
 }
 
-/// One driver belongs to one Start attempt. Preparation may suspend but must
+/// One driver belongs to one playback attempt. Preparation may suspend but must
 /// never output audio. Only the player that still owns the attempt may call play.
 @MainActor protocol PlaybackDriver: AnyObject {
   var onEvent: ((PlaybackEvent) -> Void)? { get set }
   var position: CMTime { get }
+  var isPlaying: Bool { get }
   func prepare(_ steps: [SessionStep], resources: SessionResources) async throws -> Timeline
   func play()
   func pause()
@@ -29,6 +30,10 @@ enum PlaybackEvent {
   private var notifications: [NSObjectProtocol] = []
   private var status: NSKeyValueObservation?
   private var pendingSeek: CMTime?
+  private var seekID = 0
+  private var playAfterSeek = false
+
+  var isPlaying: Bool { playAfterSeek || player.timeControlStatus != .paused }
 
   init(player: AVPlayer = AVPlayer()) {
     self.player = player
@@ -49,38 +54,58 @@ enum PlaybackEvent {
     return session.timeline
   }
 
-  func play() {
+  // Recovery seeks a fresh driver before ever requesting play. Attach the
+  // paused item here so a seek cannot disappear into an empty AVPlayer.
+  private func attachItem() {
     if player.currentItem == nil, let session {
       let item = AVPlayerItem(asset: session.composition)
       item.audioMix = session.mix
       observe(item, timeline: session.timeline)
       player.replaceCurrentItem(with: item)
     }
-    player.play()
+  }
+
+  func play() {
+    attachItem()
+    if pendingSeek != nil {
+      playAfterSeek = true
+    } else {
+      player.play()
+    }
   }
 
   func pause() {
+    playAfterSeek = false
     player.pause()
   }
 
   func seek(to position: CMTime) {
+    attachItem()
+    seekID += 1
+    let request = seekID
     pendingSeek = position
     player.seek(to: position, toleranceBefore: .zero, toleranceAfter: .zero) {
       [weak self] finished in
       Task { @MainActor in
         // A newer seek cancels this completion. No callback from a
         // superseded seek may clear the newer target or resume playback.
-        guard let self, self.pendingSeek == position else { return }
+        guard let self, self.seekID == request else { return }
         self.pendingSeek = nil
-        if !finished { self.onEvent?(.failed("Could not skip to the next step.")) }
+        if !finished {
+          self.onEvent?(.failed("Could not seek to the requested position."))
+        } else if self.playAfterSeek {
+          self.playAfterSeek = false
+          self.player.play()
+        }
       }
     }
   }
 
   func stop() {
     onEvent = nil
+    seekID += 1
     pendingSeek = nil
-    player.pause()
+    pause()
     status = nil
     for token in notifications { NotificationCenter.default.removeObserver(token) }
     notifications.removeAll()

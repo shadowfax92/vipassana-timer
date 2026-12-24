@@ -72,7 +72,10 @@ struct Timeline {
     spans.lastIndex { $0.start <= position } ?? 0
   }
 
-  func snapshot(at position: CMTime, seq: Int, recovery: SessionSnapshot.Recovery? = nil)
+  func snapshot(
+    at position: CMTime, seq: Int, recovery: SessionSnapshot.Recovery? = nil,
+    silenceRemaining: CMTime? = nil
+  )
     -> SessionSnapshot
   {
     let index = index(at: position)
@@ -82,8 +85,10 @@ struct Timeline {
     let progress: SessionSnapshot.Progress
     switch span.step.kind {
     case .silence:
-      remaining = Int(ceil((span.duration - elapsed).seconds))
-      progress = .zero
+      // Pin the current step even after its deadline. The following recording
+      // only becomes current once the gap closes and playback can resume.
+      remaining = Int(ceil((silenceRemaining ?? (span.duration - elapsed)).seconds))
+      progress = .init(current: 0, duration: 0, recovery: recovery)
     case .recording:
       remaining = 0
       progress = .init(

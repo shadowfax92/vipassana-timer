@@ -125,20 +125,40 @@ final class CompositionTests: XCTestCase {
       "Anapana track=\(measured.seconds), span=\(first.duration.seconds), scan=\(next.start.seconds)"
     )
 
+    // Install the observer before the action. A terminal event must end the
+    // wait immediately and fail with the driver's reason.
+    func waitForPosition(
+      _ description: String, timeout: TimeInterval, after action: () -> Void,
+      matching matches: @escaping (CMTime) -> Bool
+    ) async throws -> CMTime {
+      let observed = expectation(description: description)
+      var position: CMTime?
+      var failure: String?
+      driver.onEvent = { event in
+        switch event {
+        case .positionChanged:
+          let time = av.currentTime()
+          guard matches(time) else { return }
+          position = time
+        case .failed(let reason): failure = reason
+        case .ended: failure = "Playback ended early"
+        }
+        driver.onEvent = nil
+        observed.fulfill()
+      }
+      action()
+      await fulfillment(of: [observed], timeout: timeout)
+      return try XCTUnwrap(position, failure ?? "Last player time \(av.currentTime().seconds)")
+    }
+
     // The first seek attaches the item. The driver's position can already
     // report the pending target, so wait for AVPlayer itself while paused.
     let target = first.end - seconds(1)
-    let landed = expectation(description: "Paused player reached the recorded silence")
-    driver.onEvent = { event in
-      if case .failed(let error) = event { XCTFail(error) }
-      if case .positionChanged = event, av.currentTime().seconds > 0 {
-        driver.onEvent = nil
-        landed.fulfill()
-      }
-    }
-    driver.seek(to: target)
-    await fulfillment(of: [landed], timeout: 10)
-    XCTAssertEqual(av.currentTime().seconds, target.seconds, accuracy: 1 / 44_100)
+    let landed = try await waitForPosition(
+      "Paused player reached the recorded silence", timeout: 10,
+      after: { driver.seek(to: target) }, matching: { $0.seconds > 0 }
+    )
+    XCTAssertEqual(landed.seconds, target.seconds, accuracy: 1 / 44_100)
 
     try await assertAnapanaTransition(in: XCTUnwrap(av.currentItem), at: next.start)
 
@@ -154,19 +174,12 @@ final class CompositionTests: XCTestCase {
     }
     await fulfillment(of: [primed], timeout: 10)
 
-    let crossed = expectation(description: "Media advanced into the body scan")
-    driver.onEvent = { event in
-      if case .failed(let error) = event { XCTFail(error) }
-      let time = av.currentTime()
-      if case .positionChanged = event, time > next.start, time < next.end {
-        driver.onEvent = nil
-        crossed.fulfill()
-      }
-    }
-    driver.play()
-    await fulfillment(of: [crossed], timeout: 5)
+    let crossed = try await waitForPosition(
+      "Media advanced into the body scan", timeout: 5,
+      after: driver.play, matching: { $0 > next.start && $0 < next.end }
+    )
     XCTAssertTrue(av.isMuted)
-    print("Anapana playback reached \(av.currentTime().seconds), status=\(av.timeControlStatus)")
+    print("Anapana seek=\(landed.seconds), playback=\(crossed.seconds)")
   }
 
   // Decode one continuous window on the actual player item. A moving clock

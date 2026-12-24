@@ -7,6 +7,9 @@ struct PlaybackGap {
   // Foreground recovery may be denied while the call is still in progress.
   // Keep the end notification independent of the current player operation.
   enum Interruption {
+    // Playback was already paused or awaiting Retry. An end notification
+    // alone must not override that decision, and Skip must respect the call.
+    case held
     case awaitingEnd
     // A positive hint overtook an attempt. Let it finish before spending
     // the hint on a single additional attempt if that one fails.
@@ -14,10 +17,7 @@ struct PlaybackGap {
   }
 
   enum Phase {
-    case interrupted
-    // A fallback button can coexist with a pending system resume hint.
-    // The gap may originally have been a pause, stall or route change.
-    case interruptedWithResume
+    case waitingForReturn
     case probing(since: ContinuousClock.Instant)
     case rebuilding
     case activating(UUID)
@@ -37,7 +37,7 @@ struct PlaybackGap {
   ) {
     self.reason = reason
     self.phase = phase
-    if case .interrupted = phase { interruption = .awaitingEnd }
+    if case .waitingForReturn = phase { interruption = .awaitingEnd }
     self.position = position
     end = span.end
     if case .silence = span.step.kind {
@@ -56,11 +56,16 @@ struct PlaybackGap {
     }
   }
 
-  var interrupted: Bool {
-    switch phase {
-    case .interrupted, .interruptedWithResume: return true
-    default: return false
+  // Skip starts a fresh deadline for the new span. Preserve an in-flight
+  // recovery, otherwise wait for the call even if the old span was paused.
+  func skipping(to span: Timeline.Span, at now: ContinuousClock.Instant) -> PlaybackGap {
+    var next = PlaybackGap(reason, phase: phase, position: span.start, span: span, since: now)
+    next.interruption = interruption
+    if !recovering, interruption != nil {
+      next.interruption = .awaitingEnd
+      next.phase = .waitingForReturn
     }
+    return next
   }
 
   var probing: Bool {
@@ -74,7 +79,6 @@ struct PlaybackGap {
   }
 
   var recovery: SessionSnapshot.Recovery? {
-    if case .interruptedWithResume = phase { return .resume }
     if case .offered(let action) = phase { return action }
     return nil
   }

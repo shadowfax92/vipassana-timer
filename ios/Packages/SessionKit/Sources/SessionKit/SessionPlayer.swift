@@ -28,6 +28,9 @@ import Foundation
   private var ownsAudio = false
   private var rebuildTask: Task<Void, Never>?
   private var gap: PlaybackGap?
+  // Audio notifications are queued. The app may return to a paused driver
+  // before the interruption arrives, or before Skip changes voice to silence.
+  private var returnedWhilePaused = false
   private var lastPosition = CMTime.zero
   private var lastMovement = ContinuousClock.now
   private static let stallInterval: Duration = .seconds(5)
@@ -123,13 +126,14 @@ import Foundation
     let span = timeline.spans[index + 1]
     let jump: [SessionEvent] = [.skipped(index: index), .spanEntered(index: index + 1)]
     checkpoint(span.start)
-    if let gap, gap.interrupted || gap.activation != nil || driver == nil || rebuildTask != nil {
-      // Skip retargets the gap. Showing Resume during a long call doesn't
-      // grant permission to play the next span or rebuild the audio session.
-      let phase: PlaybackGap.Phase = gap.interrupted ? .interrupted : gap.phase
-      self.gap = PlaybackGap(
-        gap.reason, phase: phase, position: span.start, span: span, since: clock.now)
-      if !gap.interrupted && gap.recovery != nil {
+    if let gap, gap.interruption != nil || gap.recovering || driver == nil {
+      let next = gap.skipping(to: span, at: clock.now)
+      self.gap = next
+      if case .waitingForReturn = next.phase, next.isSilence, returnedWhilePaused {
+        // A foreground return allows an activation attempt, never direct
+        // playback. The system can still reject it during an ongoing call.
+        resume(events: entries + jump)
+      } else if next.recovery != nil {
         rebuild(events: entries + jump)
       } else {
         update(at: span.start, events: entries + jump)
@@ -222,7 +226,12 @@ import Foundation
 
   private func recordMovement(to position: CMTime) {
     let now = clock.now
-    lastMovement = driver?.isPlaying == true ? now : estimatedStop(at: position, by: now)
+    if driver?.isPlaying == true {
+      returnedWhilePaused = false
+      lastMovement = now
+    } else {
+      lastMovement = estimatedStop(at: position, by: now)
+    }
     lastPosition = position
   }
 
@@ -245,17 +254,22 @@ import Foundation
     switch event {
     case .becameActive:
       fact = .appForegrounded
+      returnedWhilePaused = gap != nil || driver?.isPlaying == false
       // Some interruptions have no end notification. A foreground visit is
       // sufficient to resume silence, but cannot consent to playing a voice.
-      if let gap, gap.interrupted {
+      if let gap, case .waitingForReturn = gap.phase {
         if gap.isSilence {
           resume(events: [fact])
           return
         }
-        self.gap?.phase = .interruptedWithResume
+        self.gap?.phase = .offered(.resume)
       }
-    case .enteredBackground: fact = .appBackgrounded
-    case .locked: fact = .deviceLocked
+    case .enteredBackground:
+      returnedWhilePaused = false
+      fact = .appBackgrounded
+    case .locked:
+      returnedWhilePaused = false
+      fact = .deviceLocked
     case .unlocked: fact = .deviceUnlocked
     }
     let position = currentPosition
@@ -268,21 +282,32 @@ import Foundation
     let position = currentPosition
     switch event {
     case .interruptionBegan:
-      // An interruption must not undo an explicit pause or retry offer.
-      guard gap?.recovery == nil else { return }
+      // A foreground visit during a previous Pause or recovery belongs to
+      // that gap. It cannot authorize a Skip during a newly arriving call.
+      if gap != nil { returnedWhilePaused = false }
+      // Leave an existing Pause or Retry in control. Remember the call so
+      // Skip cannot bypass it. A fallback for this same call keeps its hint.
+      if let gap, gap.recovery != nil {
+        if gap.interruption == nil { self.gap?.interruption = .held }
+        return
+      }
       if rebuildTask != nil { discardDriver() }
       driver?.pause()
       if gap != nil {
         gap?.interruption = .awaitingEnd
-        gap?.phase = .interrupted
+        gap?.phase = .waitingForReturn
         // A second interruption can cancel an outstanding Resume. The same
         // gap stays open, but the previous offer is no longer actionable.
         if snapshot.progress.recovery != nil { update(at: position, events: []) }
         return
       }
-      let events = openGap(.interruption, phase: .interrupted, at: position, in: timeline)
+      let events = openGap(.interruption, phase: .waitingForReturn, at: position, in: timeline)
       update(at: position, events: events)
     case .interruptionEnded(let shouldResume):
+      if gap?.interruption == .held {
+        gap?.interruption = nil
+        return
+      }
       guard let gap, gap.interruption == .awaitingEnd else { return }
       // The activation or rebuild may already be sufficient. Never start a
       // second driver or activate one whose timeline is still being prepared.
@@ -291,7 +316,7 @@ import Foundation
         return
       }
       self.gap?.interruption = nil
-      if shouldResume {
+      if shouldResume || (gap.isSilence && returnedWhilePaused) {
         resume()
       } else if !gap.isSilence {
         self.gap?.phase = .offered(.resume)
@@ -310,7 +335,10 @@ import Foundation
       discardDriver()
       // Preserve an existing pause, interruption or retry. Its eventual
       // recovery will notice the missing driver and create a fresh one.
-      if let gap, gap.interrupted || gap.recovery != nil { return }
+      if let gap {
+        if case .waitingForReturn = gap.phase { return }
+        if gap.recovery != nil { return }
+      }
       let events =
         gap == nil
         ? openGap(.mediaServicesReset, phase: .rebuilding, at: position, in: timeline) : []
@@ -339,13 +367,13 @@ import Foundation
           offerRetry()
           return
         }
-      case .interrupted:
+      case .waitingForReturn:
         if !gap.isSilence, lastMovement.duration(to: now) >= Self.stallInterval {
-          self.gap?.phase = .interruptedWithResume
+          self.gap?.phase = .offered(.resume)
           update(at: gap.position, events: [])
           return
         }
-      case .offered, .interruptedWithResume, .rebuilding, .activating: break
+      case .offered, .rebuilding, .activating: break
       }
       if let remaining = gap.remaining(at: now),
         Int(ceil(remaining.seconds)) != snapshot.timeRemaining
@@ -384,6 +412,7 @@ import Foundation
   }
 
   private func closeGap() -> [SessionEvent] {
+    returnedWhilePaused = false
     guard let gap else { return [] }
     self.gap = nil
     return [.gapEnded(reason: gap.reason)]

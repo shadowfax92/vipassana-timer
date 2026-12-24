@@ -252,11 +252,12 @@ import XCTest
     previous?(.interruptionEnded(shouldResume: true))
     XCTAssertEqual(player.snapshot.status, .idle)
     await player.start([recording()])
-    player.pause()
+    h.audio.receive?(.interruptionBegan)
     previous?(.interruptionEnded(shouldResume: true))
     XCTAssertEqual(h.retry.starts, [.zero])
     XCTAssertFalse(h.retry.isPlaying)
-    XCTAssertEqual(player.snapshot.progress.recovery, .resume)
+    h.audio.receive?(.interruptionEnded(shouldResume: true))
+    XCTAssertEqual(h.retry.playCount, 2)
   }
 
   func testHintDuringRebuildWaitsForPreparationAndRetriesOnlyOnFailure() async {
@@ -588,6 +589,93 @@ import XCTest
         .gapBegan(reason: .interruption), .skipped(index: 0), .spanEntered(index: 1),
         .gapEnded(reason: .interruption), .clockAdjusted(from: 5.25, to: 15.25),
       ])
+  }
+
+  func testSkipIntoSilenceUsesTheForegroundReturnEvenWithoutAnEndNotification() async {
+    for sendsEnd in [false, true] {
+      let h = Harness()
+      let player = h.player()
+      await player.start([recording(), silence(60), recording("stereo.mp3")])
+      h.driver.tick(1)
+      h.audio.receive?(.interruptionBegan)
+      h.clock.tick(30)
+      if sendsEnd { h.audio.receive?(.interruptionEnded(shouldResume: false)) }
+      h.device.receive?(.becameActive)
+      XCTAssertEqual(player.snapshot.progress.recovery, .resume)
+      player.skip()
+      XCTAssertEqual(h.driver.starts, [.zero, seconds(5.25)])
+      XCTAssertEqual(player.snapshot.timeRemaining, 60)
+      XCTAssertNil(player.snapshot.progress.recovery)
+      h.audio.receive?(.interruptionEnded(shouldResume: true))
+      XCTAssertEqual(h.driver.playCount, 2)
+      h.driver.tick(65.25)
+      XCTAssertEqual(player.snapshot.stepIndex, 2)
+      XCTAssertEqual(player.snapshot.progress.current, 0)
+      XCTAssertTrue(h.driver.isPlaying)
+    }
+  }
+
+  func testDeniedSkipKeepsRetryAndAnEndHintStartsClosingAfterSilenceExpires() async {
+    let h = Harness()
+    let player = h.player()
+    await player.start([recording(), silence(60), recording("stereo.mp3")])
+    h.audio.receive?(.interruptionBegan)
+    h.device.receive?(.becameActive)
+    h.audio.activationError = PlanError.invalidPlan
+    player.skip()
+    h.clock.tick(90)
+    XCTAssertFalse(h.driver.isPlaying)
+    XCTAssertEqual(player.snapshot.timeRemaining, 0)
+    XCTAssertEqual(player.snapshot.progress.recovery, .retry)
+    h.audio.activationError = nil
+    h.audio.receive?(.interruptionEnded(shouldResume: true))
+    await awaitRebuild(player)
+    XCTAssertEqual(h.replacement.starts, [seconds(65.25)])
+    XCTAssertEqual(player.snapshot.stepIndex, 2)
+    XCTAssertEqual(player.snapshot.progress.current, 0)
+    XCTAssertEqual(
+      h.sink.events,
+      started + [
+        .gapBegan(reason: .interruption), .appForegrounded,
+        .skipped(index: 0), .spanEntered(index: 1), .gapEnded(reason: .interruption),
+        .clockAdjusted(from: 5.25, to: 65.25), .spanEntered(index: 2),
+      ])
+  }
+
+  func testDelayedInterruptionAndForegroundInEitherOrderResumeSilenceWithoutAHint() async {
+    for foregroundFirst in [true, false] {
+      let h = Harness()
+      let player = h.player()
+      await player.start([silence(60), recording()])
+      h.driver.tick(10)
+      h.device.receive?(.enteredBackground)
+      h.driver.pause()
+      h.clock.advance(30)
+      if foregroundFirst { h.device.receive?(.becameActive) }
+      h.audio.receive?(.interruptionBegan)
+      XCTAssertFalse(h.driver.isPlaying)
+      h.audio.receive?(.interruptionEnded(shouldResume: false))
+      if !foregroundFirst { h.device.receive?(.becameActive) }
+      XCTAssertEqual(h.driver.starts, [.zero, seconds(40)])
+      XCTAssertEqual(player.snapshot.timeRemaining, 20)
+    }
+  }
+
+  func testSkipCannotUseAnEarlierForegroundOrPauseToPlayDuringACall() async {
+    for paused in [false, true] {
+      let h = Harness()
+      let player = h.player()
+      await player.start([recording(), silence(60), recording("stereo.mp3")])
+      if paused { player.pause() }
+      h.device.receive?(.becameActive)
+      h.audio.receive?(.interruptionBegan)
+      player.skip()
+      XCTAssertFalse(h.driver.isPlaying)
+      XCTAssertEqual(h.audio.activations, 1)
+      h.clock.tick(10)
+      h.audio.receive?(.interruptionEnded(shouldResume: true))
+      XCTAssertEqual(h.driver.starts, [.zero, seconds(15.25)])
+    }
   }
 
   func testResetDoesNotOverrideUserPauseOrLoseTheNewSkipTarget() async {

@@ -9,12 +9,15 @@ final class CompositionTests: XCTestCase {
   private let rate = 8_000
   private let root = Bundle.module.resourceURL!.appendingPathComponent("Fixtures")
 
-  private func render(_ session: ComposedSession, withFade: Bool) async throws -> [Float] {
-    let tracks = try await session.composition.loadTracks(withMediaType: .audio)
+  private func render(
+    _ asset: AVAsset, mix: AVAudioMix? = nil, range: CMTimeRange? = nil
+  ) async throws -> [Float] {
+    let tracks = try await asset.loadTracks(withMediaType: .audio)
     XCTAssertEqual(tracks.count, 1)
     let segments = try await XCTUnwrap(tracks.first).load(.segments)
     XCTAssertTrue(segments.allSatisfy { !$0.isEmpty })
-    let reader = try AVAssetReader(asset: session.composition)
+    let reader = try AVAssetReader(asset: asset)
+    if let range { reader.timeRange = range }
     let output = AVAssetReaderAudioMixOutput(
       audioTracks: tracks,
       audioSettings: [
@@ -23,11 +26,17 @@ final class CompositionTests: XCTestCase {
         AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
       ]
     )
-    if withFade { output.audioMix = session.mix }
+    output.audioMix = mix
     reader.add(output)
     XCTAssertTrue(reader.startReading())
     var samples: [Float] = []
     while let sample = output.copyNextSampleBuffer() {
+      // Anchor a partial render to its requested time. A hole in the timestamps
+      // must not disappear when we concatenate PCM buffers across a join.
+      if let range {
+        let elapsed = (CMSampleBufferGetPresentationTimeStamp(sample) - range.start).seconds
+        XCTAssertEqual(elapsed * Double(rate), Double(samples.count), accuracy: 1)
+      }
       let block = try XCTUnwrap(CMSampleBufferGetDataBuffer(sample))
       let bytes = CMBlockBufferGetDataLength(block)
       var frames = [Float](repeating: 0, count: bytes / MemoryLayout<Float>.size)
@@ -44,6 +53,11 @@ final class CompositionTests: XCTestCase {
     return samples
   }
 
+  private func energy(_ signal: [Float], from: Double, to: Double) -> Double {
+    let window = signal[Int(from * Double(rate))..<Int(to * Double(rate))]
+    return window.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(window.count)
+  }
+
   func testMonoAndStereoRenderBetweenSilentSpansWithFifteenSecondFade() async throws {
     let session = try await ComposedSession.build(
       [silence(1), recording("stereo.mp3"), silence(1), recording(fade: 15), silence(1)],
@@ -53,17 +67,12 @@ final class CompositionTests: XCTestCase {
     let total = spans.reduce(CMTime.zero) { $0 + $1.duration }
     let duration = try await session.composition.load(.duration)
     XCTAssertEqual(duration.seconds, total.seconds, accuracy: 1 / 44_100)
-    let mixed = try await render(session, withFade: true)
-    let plain = try await render(session, withFade: false)
+    let mixed = try await render(session.composition, mix: session.mix)
+    let plain = try await render(session.composition)
     XCTAssertEqual(mixed.count, plain.count)
     XCTAssertEqual(Double(mixed.count) / Double(rate), total.seconds, accuracy: 0.002)
     guard Double(mixed.count) / Double(rate) > total.seconds - 0.05, mixed.count == plain.count
     else { return }
-
-    func energy(_ signal: [Float], from: Double, to: Double) -> Double {
-      let window = signal[Int(from * Double(rate))..<Int(to * Double(rate))]
-      return window.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(window.count)
-    }
 
     // Allow for the resampling filter at each boundary.
     for span in spans {
@@ -87,7 +96,6 @@ final class CompositionTests: XCTestCase {
   @MainActor func testAnapanaPlaysThroughItsRecordedSilenceIntoTheNextPart() async throws {
     let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .appendingPathComponent("../../../../../cloudflare-app/public/audio").standardizedFileURL
-    try XCTSkipUnless(FileManager.default.fileExists(atPath: repo.path), "Repository audio absent")
     let name = "anapana-instructions-10min.mp3"
     let asset = AVURLAsset(
       url: repo.appendingPathComponent(name),
@@ -117,16 +125,65 @@ final class CompositionTests: XCTestCase {
       "Anapana track=\(measured.seconds), span=\(first.duration.seconds), scan=\(next.start.seconds)"
     )
 
+    // The first seek attaches the item. The driver's position can already
+    // report the pending target, so wait for AVPlayer itself while paused.
+    let target = first.end - seconds(1)
+    let landed = expectation(description: "Paused player reached the recorded silence")
+    driver.onEvent = { event in
+      if case .failed(let error) = event { XCTFail(error) }
+      if case .positionChanged = event, av.currentTime().seconds > 0 {
+        driver.onEvent = nil
+        landed.fulfill()
+      }
+    }
+    driver.seek(to: target)
+    await fulfillment(of: [landed], timeout: 10)
+    XCTAssertEqual(av.currentTime().seconds, target.seconds, accuracy: 1 / 44_100)
+
+    try await assertAnapanaTransition(in: XCTUnwrap(av.currentItem), at: next.start)
+
+    // Prime the first output pipeline outside the five-second playback check.
+    // AVPlayer raises an exception if preroll is requested before it is ready.
+    guard av.status == .readyToPlay, av.rate == 0, av.isMuted else {
+      return XCTFail("Expected a ready, paused, muted player before preroll")
+    }
+    let primed = expectation(description: "Anapana ready for playback")
+    av.preroll(atRate: 1) { finished in
+      XCTAssertTrue(finished, "Anapana preroll was interrupted")
+      primed.fulfill()
+    }
+    await fulfillment(of: [primed], timeout: 10)
+
     let crossed = expectation(description: "Media advanced into the body scan")
     driver.onEvent = { event in
-      if case .positionChanged = event, av.currentTime() > next.start {
+      if case .failed(let error) = event { XCTFail(error) }
+      let time = av.currentTime()
+      if case .positionChanged = event, time > next.start, time < next.end {
         driver.onEvent = nil
         crossed.fulfill()
       }
     }
-    driver.seek(to: first.end - seconds(1))
     driver.play()
     await fulfillment(of: [crossed], timeout: 5)
+    XCTAssertTrue(av.isMuted)
+    print("Anapana playback reached \(av.currentTime().seconds), status=\(av.timeControlStatus)")
+  }
+
+  // Decode one continuous window on the actual player item. A moving clock
+  // alone would also pass with silence in place of the scan.
+  private func assertAnapanaTransition(in item: AVPlayerItem, at boundary: CMTime) async throws {
+    let range = CMTimeRange(start: boundary - seconds(1), duration: seconds(2))
+    let samples = try await render(item.asset, mix: item.audioMix, range: range)
+    // Resampling can flush a partial extra buffer. Require both full analysis
+    // windows and leave 50 ms clear of the filter edges.
+    guard samples.count >= Int(1.95 * Double(rate)) else {
+      return XCTFail("Truncated Anapana transition at \(samples.count) frames")
+    }
+    let tail = energy(samples, from: 0.05, to: 0.95)
+    let voice = energy(samples, from: 1.05, to: 1.95)
+    XCTAssertLessThan(tail, 1e-9)
+    XCTAssertGreaterThan(voice, 1e-7)
+    print("Anapana frames=\(samples.count), tail=\(tail), scan=\(voice)")
   }
 
   func testThreeHoursWithRepositorySitting() async throws {

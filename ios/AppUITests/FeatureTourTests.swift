@@ -177,7 +177,10 @@ final class FeatureTourTests: XCTestCase {
 
     private func confirmReminder() {
         expect(page.staticTexts["Before you start"])
-        expect(page.staticTexts["Check your volume. If headphones disconnect, audio may play on the speaker. You can lock your screen. Don’t swipe the app away or your session will end."])
+        // The full reminder exceeds XCUITest's 128-character identifier limit.
+        let warning = "Check your volume. If headphones disconnect, audio may play on the speaker. "
+            + "You can lock your screen. Don’t swipe the app away or your session will end."
+        expect(page.staticTexts.matching(NSPredicate(format: "label == %@", warning)).firstMatch)
         page.staticTexts["Don’t show this again"].tap()
         page.buttons["Start session"].tap()
     }

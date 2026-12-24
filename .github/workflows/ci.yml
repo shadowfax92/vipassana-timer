@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Each pull request has its own merge ref, even for identically named forks.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: cloudflare-app
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  ios:
+    runs-on: macos-26
+    env:
+      # Keep SwiftPM, bootstrap and the app build on the same Xcode.
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: xcodebuild -version
+      - name: Ensure XcodeGen is available
+        run: command -v xcodegen || brew install xcodegen
+      - name: Test SessionKit
+        working-directory: ios/Packages/SessionKit
+        run: swift test
+      - run: ios/scripts/bootstrap.sh
+      - name: Build for the iOS simulator
+        run: |
+          xcodebuild build -project ios/DailyVipassana.xcodeproj -scheme DailyVipassana \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedData \
+            CODE_SIGNING_ALLOWED=NO

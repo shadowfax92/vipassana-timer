@@ -13,13 +13,23 @@ final class WebViewHost: UIViewController, WKNavigationDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        // UIKit may ask before loadView. Do not start navigation to answer it.
+        let style = viewIfLoaded?.overrideUserInterfaceStyle ?? bridge.presentation.launchStyle
+        return WebPresentation.statusBar(for: style)
+    }
+
     override func loadView() {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(BundledWeb(), forURLScheme: BundledWeb.scheme)
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
         bridge.attach(to: webView)
-        WebPresentation.apply(theme: .unspecified, to: webView)
+        bridge.presentation.configure(webView)
+        webView.registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
+            [weak self] (_: WKWebView, _: UITraitCollection) in
+            self?.setNeedsStatusBarAppearanceUpdate()
+        }
         view = webView
         loadPage()
     }

@@ -7,6 +7,7 @@ import WebKit
 final class SessionBridge: NSObject, WKScriptMessageHandlerWithReply {
     private let player: SessionPlayer
     private let launch: SessionLaunch
+    var presentation: WebPresentation { WebPresentation(preferences: launch.preferences) }
     private weak var webView: WKWebView?
     private var observation: ObservationToken?
     private var plan: BridgePlan?
@@ -97,7 +98,7 @@ final class SessionBridge: NSObject, WKScriptMessageHandlerWithReply {
         case .save(let value): launch.preferences.value = value
         case .appearance(let theme):
             if let webView {
-                WebPresentation.apply(theme: theme == .dark ? .dark : .light, to: webView)
+                presentation.apply(theme: theme, to: webView)
             }
         case .setFocusEnabled, .testFocus, .openShortcuts:
             replyHandler(nil, "Focus automation is unavailable.")

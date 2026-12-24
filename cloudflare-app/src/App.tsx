@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import './App.css'
+import './host/presentation'
 import { setAppearance } from './host/preferences'
 import type { SessionPlan } from './lib/sessionPlan'
 import { outlineProgress } from './lib/sessionPlan'

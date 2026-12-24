@@ -58,7 +58,7 @@ derived="$PWD/DerivedData"
 if [[ "${DV_BACKGROUND_HOUR:-}" == 1 ]]; then
     # This opt-in suite occupies its simulator for an hour. Keep its runner
     # and build products separate from the normal suite in this worktree.
-    derived="$derived/BackgroundHour"
+    derived="$derived/BackgroundHour-$udid"
     set -- -only-testing:AppUITests/SittingTests/testBackgroundHour \
         'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DV_BACKGROUND_HOUR' \
         -test-timeouts-enabled NO "$@"

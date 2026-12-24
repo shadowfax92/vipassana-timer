@@ -144,7 +144,12 @@ final class BridgeContractTests: XCTestCase {
     #endif
 
     func testNormalLaunchIgnoresTestSettingsAndURLs() {
-        for limit in ["", "0", "-1", "nan", "inf", "31"] {
+        var limits = ["", "0", "-1", "nan", "inf", "31"]
+        #if !DEBUG || !targetEnvironment(simulator)
+        // Even valid rehearsal requests must be inert outside Debug Simulator.
+        limits += ["3", "full"]
+        #endif
+        for limit in limits {
             let launch = SessionLaunch(environment: ["DV_REHEARSAL_SECONDS": limit, "DV_EMPTY_AUDIO": "1"])
             XCTAssertNil(launch.resources.rehearsal)
             XCTAssertEqual(launch.resources.audioRoot.lastPathComponent, "audio")

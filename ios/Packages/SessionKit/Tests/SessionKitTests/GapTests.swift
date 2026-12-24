@@ -247,6 +247,10 @@ import XCTest
     XCTAssertFalse(h.driver.isPlaying)
     XCTAssertNil(player.snapshot.progress.recovery)
     h.audio.duringActivation = nil
+    // A long call also surfaces the manual fallback. Its end hint must
+    // still finish the Resume that was interrupted.
+    h.clock.tick(6)
+    XCTAssertEqual(player.snapshot.progress.recovery, .resume)
     h.audio.receive?(.interruptionEnded(shouldResume: true))
     XCTAssertEqual(h.driver.playCount, 2)
     XCTAssertTrue(h.driver.isPlaying)
@@ -359,13 +363,16 @@ import XCTest
     await player.start([recording()])
     h.clock.tick(4)
     h.driver.tick(2)
+    // Preserve the two floating-point clock increments down to the attosecond.
+    let detectionDelay = Duration.seconds(4.99) + .seconds(0.01)
     h.clock.tick(4.99)
     XCTAssertEqual(h.driver.playCount, 1)
     h.driver.tick(2)
     h.clock.tick(0.01)
     XCTAssertEqual(h.driver.starts, [.zero, seconds(2)])
     XCTAssertNil(player.snapshot.progress.recovery)
-    XCTAssertEqual(h.sink.events, started + [.gapBegan(reason: .stall)])
+    XCTAssertEqual(
+      h.sink.events, started + [.gapBegan(reason: .stall, detectionDelay: detectionDelay)])
     h.clock.tick(4.99)
     XCTAssertNil(player.snapshot.progress.recovery)
     h.clock.tick(0.01)
@@ -378,7 +385,11 @@ import XCTest
     XCTAssertTrue(h.driver.stopped)
     XCTAssertEqual(h.replacement.starts, [seconds(2)])
     XCTAssertNil(player.snapshot.progress.recovery)
-    XCTAssertEqual(h.sink.events, started + [.gapBegan(reason: .stall), .gapEnded(reason: .stall)])
+    XCTAssertEqual(
+      h.sink.events,
+      started + [
+        .gapBegan(reason: .stall, detectionDelay: detectionDelay), .gapEnded(reason: .stall),
+      ])
   }
 
   func testStallProbeEndsOnProgressAndChargesTheWholeGapToSilence() async {
@@ -400,7 +411,8 @@ import XCTest
     XCTAssertEqual(
       h.sink.events,
       started + [
-        .gapBegan(reason: .stall), .gapEnded(reason: .stall), .clockAdjusted(from: 10, to: 16),
+        .gapBegan(reason: .stall, detectionDelay: .seconds(5)), .gapEnded(reason: .stall),
+        .clockAdjusted(from: 10, to: 16),
       ])
   }
 
@@ -420,7 +432,8 @@ import XCTest
     XCTAssertEqual(
       h.sink.events,
       started + [
-        .gapBegan(reason: .stall), .gapEnded(reason: .stall), .failed("Decoder failed"),
+        .gapBegan(reason: .stall, detectionDelay: .seconds(5)), .gapEnded(reason: .stall),
+        .failed("Decoder failed"),
       ])
     assertDetached(h)
   }
@@ -504,6 +517,26 @@ import XCTest
       ])
   }
 
+  func testLateInterruptionAndResetCountStationaryTimeAgainstSilence() async {
+    for event in [AudioSessionEvent.interruptionBegan, .mediaServicesReset] {
+      let h = Harness()
+      let player = h.player()
+      await player.start([silence(1200)])
+      h.driver.tick(240)
+      h.clock.advance(180)
+      h.audio.receive?(event)
+      XCTAssertEqual(player.snapshot.timeRemaining, 780)
+      if event == .interruptionBegan {
+        h.audio.receive?(.interruptionEnded(shouldResume: true))
+        XCTAssertEqual(h.driver.seeks, [seconds(420)])
+      } else {
+        await awaitRebuild(player)
+        XCTAssertEqual(h.replacement.starts, [seconds(420)])
+      }
+      XCTAssertEqual(player.snapshot.timeRemaining, 780)
+    }
+  }
+
   func testDelayedRouteLossCountsTimeWhileAPausedSilentItemWasStationary() async {
     let h = Harness()
     let player = h.player()
@@ -518,7 +551,7 @@ import XCTest
     XCTAssertEqual(
       h.sink.events,
       started + [
-        .gapBegan(reason: .routeLoss), .gapEnded(reason: .routeLoss),
+        .gapBegan(reason: .routeLoss, detectionDelay: .seconds(2)), .gapEnded(reason: .routeLoss),
         .clockAdjusted(from: 10, to: 12),
       ])
   }
@@ -534,7 +567,10 @@ import XCTest
     player.recover()
     XCTAssertEqual(player.snapshot.status, .idle)
     XCTAssertEqual(
-      h.sink.events, started + [.gapBegan(reason: .stall), .gapEnded(reason: .stall), .stopped])
+      h.sink.events,
+      started + [
+        .gapBegan(reason: .stall, detectionDelay: .seconds(5)), .gapEnded(reason: .stall), .stopped,
+      ])
     assertDetached(h)
   }
 
@@ -566,7 +602,11 @@ import XCTest
       XCTAssertTrue(h.driver.stopped)
       XCTAssertEqual(h.replacement.playCount, 0)
       XCTAssertEqual(
-        h.sink.events, started + [.gapBegan(reason: reason), .gapEnded(reason: reason), .stopped])
+        h.sink.events,
+        started + [
+          .gapBegan(reason: reason, detectionDelay: reason == .stall ? .seconds(5) : .zero),
+          .gapEnded(reason: reason), .stopped,
+        ])
       assertDetached(h)
     }
   }

@@ -6,6 +6,9 @@ import Foundation
 struct PlaybackGap {
   enum Phase {
     case interrupted
+    // A fallback button can coexist with a pending system resume hint.
+    // The gap may originally have been a pause, stall or route change.
+    case interruptedWithResume
     case probing(since: ContinuousClock.Instant)
     case rebuilding
     case activating(UUID)
@@ -51,6 +54,7 @@ struct PlaybackGap {
   }
 
   var recovery: SessionSnapshot.Recovery? {
+    if case .interruptedWithResume = phase { return .resume }
     if case .offered(let action) = phase { return action }
     return nil
   }

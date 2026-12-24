@@ -10,7 +10,7 @@ enum GapReason: String {
 enum SessionEvent: Equatable {
   case started
   case spanEntered(index: Int)
-  case gapBegan(reason: GapReason)
+  case gapBegan(reason: GapReason, detectionDelay: Duration = .zero)
   case gapEnded(reason: GapReason)
   case clockAdjusted(from: TimeInterval, to: TimeInterval)
   case skipped(index: Int)

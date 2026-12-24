@@ -103,6 +103,22 @@ import XCTest
     XCTAssertEqual(end["differenceSeconds"] as? Double, 3.5)
   }
 
+  func testJournalCountsStallDetectionTimeEvenBeforeRecovery() async throws {
+    let h = Harness()
+    let player = h.player(extraSinks: [makeSink()])
+    await player.start([silence(60)])
+    h.clock.advance(10)
+    h.driver.tick(10)
+    h.clock.tick(5)
+    let file = try XCTUnwrap(files().first)
+    let detection = try XCTUnwrap(lines(file).last)
+    XCTAssertEqual(detection["elapsedSeconds"] as? Double, 15)
+    XCTAssertEqual(detection["gapStartSeconds"] as? Double, 10)
+    h.clock.advance(1)
+    h.driver.tick(10.25)
+    XCTAssertEqual(try lines(file).compactMap { $0["gapSeconds"] as? Double }, [6])
+  }
+
   func testGapReasonsAndClockAdjustmentsInOneDelivery() async throws {
     let h = Harness()
     let sink = makeSink()

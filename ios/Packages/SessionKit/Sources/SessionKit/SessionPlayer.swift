@@ -232,7 +232,7 @@ import Foundation
           resume(events: [fact])
           return
         }
-        self.gap?.phase = .offered(.resume)
+        self.gap?.phase = .interruptedWithResume
       }
     case .enteredBackground: fact = .appBackgrounded
     case .locked: fact = .deviceLocked
@@ -264,8 +264,7 @@ import Foundation
     case .interruptionEnded(let shouldResume):
       guard let gap else { return }
       switch gap.phase {
-      case .interrupted: break
-      case .offered(.resume) where gap.reason == .interruption: break
+      case .interrupted, .interruptedWithResume: break
       default: return
       }
       if shouldResume {
@@ -281,9 +280,7 @@ import Foundation
         return
       }
       guard !driver.isPlaying else { return }
-      let events = openGap(
-        .routeLoss, phase: .offered(.resume), at: position, in: timeline,
-        since: position == lastPosition ? lastMovement : clock.now)
+      let events = openGap(.routeLoss, phase: .offered(.resume), at: position, in: timeline)
       resume(events: events)
     case .mediaServicesReset:
       discardDriver()
@@ -320,11 +317,11 @@ import Foundation
         }
       case .interrupted:
         if !gap.isSilence, lastMovement.duration(to: now) >= Self.stallInterval {
-          self.gap?.phase = .offered(.resume)
+          self.gap?.phase = .interruptedWithResume
           update(at: gap.position, events: [])
           return
         }
-      case .offered, .rebuilding, .activating: break
+      case .offered, .interruptedWithResume, .rebuilding, .activating: break
       }
       if let remaining = gap.remaining(at: now),
         Int(ceil(remaining.seconds)) != snapshot.timeRemaining
@@ -340,23 +337,27 @@ import Foundation
     } else if lastMovement.duration(to: now) >= Self.stallInterval {
       // Charge silence from the last movement, including the five seconds
       // it took to detect the stall. Only real movement ends the probe.
-      let events = openGap(
-        .stall, phase: .probing(since: now), at: position, in: timeline, since: lastMovement)
+      let events = openGap(.stall, phase: .probing(since: now), at: position, in: timeline)
       driver?.play()
       update(at: position, events: events)
     }
   }
 
   private func openGap(
-    _ reason: GapReason, phase: PlaybackGap.Phase, at position: CMTime, in timeline: Timeline,
-    since: ContinuousClock.Instant? = nil
+    _ reason: GapReason, phase: PlaybackGap.Phase, at position: CMTime, in timeline: Timeline
   ) -> [SessionEvent] {
     let index = timeline.index(at: position)
+    // iOS may deliver the notification only after a long suspension. When
+    // media hasn't moved, charge the stationary interval to silent practice.
+    // A user pause always starts now, even between adjacent progress updates.
+    let now = clock.now
+    let since = reason != .pause && position == lastPosition ? lastMovement : now
     gap = PlaybackGap(
       reason, phase: phase, position: position, span: timeline.spans[index],
-      since: since ?? clock.now)
+      since: since)
     checkpoint(position)
-    return enteredSpans(through: index) + [.gapBegan(reason: reason)]
+    let began = SessionEvent.gapBegan(reason: reason, detectionDelay: since.duration(to: now))
+    return enteredSpans(through: index) + [began]
   }
 
   private func closeGap() -> [SessionEvent] {

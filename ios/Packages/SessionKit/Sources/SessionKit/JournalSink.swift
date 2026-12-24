@@ -128,10 +128,14 @@ private final class SessionJournal {
       if let spans = update.timeline?.spans, spans.indices.contains(index) {
         line["stepId"] = spans[index].step.id
       }
-    case .gapBegan(let reason):
+    case .gapBegan(let reason, let delay):
+      // Keep the detection timestamp in event order and account for the
+      // stationary interval even if the file ends before the next update.
+      let began = max(start, update.now - delay)
       line["event"] = "gapBegan"
       line["reason"] = reason.rawValue
-      gapStart = update.now
+      line["gapStartSeconds"] = start.duration(to: began) / .seconds(1)
+      gapStart = began
     case .gapEnded(let reason):
       line["event"] = "gapEnded"
       line["reason"] = reason.rawValue

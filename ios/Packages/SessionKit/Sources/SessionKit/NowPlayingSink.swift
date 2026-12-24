@@ -58,7 +58,7 @@ typealias RemoteCommandHandler =
       switch event {
       case .started:
         begin(sequence: update.snapshot.seq, player: player)
-      case .gapBegan(let reason):
+      case .gapBegan(let reason, _):
         gaps.insert(reason)
       case .gapEnded(let reason):
         gaps.remove(reason)

@@ -32,7 +32,7 @@ def summarize(path):
             last = row
             if row["event"] == "gapBegan":
                 gaps += 1
-                gap_start = row["elapsedSeconds"]
+                gap_start = row.get("gapStartSeconds", row["elapsedSeconds"])
             elif row["event"] == "gapEnded":
                 gap_time += row["gapSeconds"]
                 gap_start = None

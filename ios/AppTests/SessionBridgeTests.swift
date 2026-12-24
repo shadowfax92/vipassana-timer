@@ -7,13 +7,15 @@ import XCTest
 /// document. No test-only handler or fake player sits on either side.
 @MainActor
 final class SessionBridgeTests: XCTestCase {
-    private func makeHost() throws -> WebViewHost {
+    private func makeHost(shortcuts: ShortcutsOpening? = nil) throws -> WebViewHost {
         let domain = "BridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
         addTeardownBlock { defaults.removePersistentDomain(forName: domain) }
         let launch = SessionLaunch(environment: ["DV_REHEARSAL_SECONDS": "10"], defaults: defaults)
         XCTAssertEqual(launch.resources.rehearsal?.muted, true)
-        return WebViewHost(bridge: SessionBridge(launch: launch))
+        let bridge = SessionBridge(launch: launch, shortcuts: shortcuts)
+        bridge.setActive(true)
+        return WebViewHost(bridge: bridge)
     }
 
     private func waitForPage(_ view: WKWebView) async throws {
@@ -49,9 +51,7 @@ final class SessionBridgeTests: XCTestCase {
         let invalid: [[String: Any]] = [
             ["type": "unknown"], ["type": "session.start", "plan": ["steps": [false]]],
             ["type": "preferences.save", "value": 123], ["type": "appearance.set", "theme": "auto"],
-            ["type": "focus.setEnabled", "enabled": 1], ["type": "focus.test", "action": "toggle"],
-            try ContractExamples.read("focus.openShortcuts"), try ContractExamples.read("focus.setEnabled"),
-            try ContractExamples.read("focus.test")
+            ["type": "focus.setEnabled", "enabled": 1], ["type": "focus.test", "action": "toggle"]
         ]
         for body in invalid {
             do {
@@ -69,6 +69,111 @@ final class SessionBridgeTests: XCTestCase {
         let boot = try await view.evaluateJavaScript("window.__DV_NATIVE__") as? [String: Any]
         XCTAssertEqual(boot?["preferences"] as? String, value)
         XCTAssertTrue(boot?["session"] is NSNull)
+    }
+
+    func testRehearsalReportsDisabledWithoutAnOpener() async throws {
+        let host = try makeHost()
+        defer { withExtendedLifetime(host) {} }
+        let view = try XCTUnwrap(host.view as? WKWebView)
+        try await waitForPage(view)
+        _ = try await view.evaluateJavaScript("window.received = []; window.__dvNativeReceive = e => received.push(e); true")
+        for name in ["focus.openShortcuts", "focus.setEnabled", "focus.test"] {
+            let reply = try await post(ContractExamples.read(name), to: view)
+            XCTAssertTrue(reply is NSNull)
+        }
+        let disabled = try await view.evaluateJavaScript("""
+            received.length === 3 && received.every(e => e.type === 'focus.state' &&
+                !e.focus.enabled && e.focus.lastOutcome === 'rehearsal')
+            """)
+        XCTAssertEqual(disabled as? Bool, true)
+    }
+
+    func testFocusRequestsAndCallbackDuringBackgroundReachNewBoot() async throws {
+        let shortcuts = FakeShortcuts()
+        let host = try makeHost(shortcuts: shortcuts)
+        let view = try XCTUnwrap(host.view as? WKWebView)
+        try await waitForPage(view)
+        _ = try await view.evaluateJavaScript("window.events = []; window.__dvNativeReceive = e => events.push(e); true")
+        for name in ["focus.openShortcuts", "focus.setEnabled", "focus.test"] {
+            let reply = try await post(ContractExamples.read(name), to: view)
+            XCTAssertTrue(reply is NSNull)
+        }
+        XCTAssertEqual(shortcuts.urls.first, FocusShortcut.appURL)
+        XCTAssertEqual(try shortcuts.parameter("text"), "1")
+        host.bridge.setActive(false)
+        host.bridge.setBackgrounded(true)
+        host.open(try shortcuts.result("oN"))
+        host.bridge.setBackgrounded(false)
+        host.bridge.setActive(true)
+        let events = try await view.evaluateJavaScript("events.map(e => e.focus.lastOutcome || String(e.focus.enabled))")
+        XCTAssertEqual(events as? [String], ["true", "waiting", "on"])
+        _ = try await view.evaluateJavaScript("window.oldPage = true")
+        view.reload()
+        try await waitForPage(view)
+        let boot = try await view.evaluateJavaScript("window.__DV_NATIVE__.focus") as? [String: Any]
+        XCTAssertEqual(boot?["enabled"] as? Bool, true)
+        XCTAssertEqual(boot?["lastOutcome"] as? String, "on")
+        XCTAssertNotNil(boot?["checkedAt"] as? String)
+        _ = try await post(["type": "focus.test", "action": "off"], to: view)
+        XCTAssertEqual(try shortcuts.parameter("text"), "off")
+        host.open(try shortcuts.result("off"))
+    }
+
+    func testHandoffOutcomesNeverInterruptAMutedPlayingSession() async throws {
+        let shortcuts = FakeShortcuts()
+        let host = try makeHost(shortcuts: shortcuts)
+        let view = try XCTUnwrap(host.view as? WKWebView)
+        try await waitForPage(view)
+        let start = try ContractExamples.read("session.start.custom")
+        _ = try await view.evaluateJavaScript("""
+            window.events = []
+            const receive = window.__dvNativeReceive
+            window.__dvNativeReceive = e => { events.push(e); receive(e) }
+            true
+            """)
+        for expected in ["on", "kept", "cancelled", "error", "unexpected", "mismatch", "noAnswer", "unavailable"] {
+            shortcuts.opens = expected != "unavailable"
+            _ = try await post(ContractExamples.read("focus.setEnabled"), to: view)
+            _ = try await view.evaluateJavaScript("events.length = 0")
+            let reply = try await post(start, to: view)
+            XCTAssertTrue(reply is NSNull)
+            let first = try await view.evaluateJavaScript("events[0].snapshot.status")
+            XCTAssertEqual(first as? String, "active")
+            XCTAssertEqual(try shortcuts.parameter("text"), "61")
+            let count = shortcuts.urls.count
+            switch expected {
+            case "cancelled": host.open(try shortcuts.callback("", via: "cancel"))
+            case "error": host.open(try shortcuts.callback("?errorMessage=Missing", via: "error"))
+            case "unexpected": host.open(try shortcuts.result("off"))
+            case "mismatch", "noAnswer":
+                if expected == "mismatch" { host.open(URL(string: "dailyvipassana://focus/old/success?result=on")!) }
+                host.bridge.setActive(false)
+                host.bridge.setActive(true)
+                try await Task.sleep(for: .milliseconds(1150))
+                host.open(try shortcuts.result("on"))
+            case "unavailable": break
+            default: host.open(try shortcuts.result(expected))
+            }
+            // A playing session must keep advancing in its original span
+            // without a pause, recovery offer or a second Start.
+            try await Task.sleep(for: .milliseconds(500))
+            let advancing = try await view.evaluateJavaScript("""
+                (() => {
+                    const snapshots = events.filter(e => e.snapshot).map(e => e.snapshot)
+                    return snapshots.every(s => s.status === 'active' && s.stepId === 'gong' &&
+                        !s.progress.recovery) && snapshots.at(-1).progress.current > 0
+                })()
+                """)
+            XCTAssertEqual(advancing as? Bool, true, expected)
+            let last = try await view.evaluateJavaScript("events.filter(e => e.focus).at(-1).focus.lastOutcome")
+            XCTAssertEqual(last as? String, expected)
+            _ = try await post(["type": "session.stop"], to: view)
+            XCTAssertEqual(shortcuts.urls.count, count + (expected == "on" ? 1 : 0))
+            if expected == "on" {
+                XCTAssertEqual(try shortcuts.parameter("text"), "off")
+                host.open(try shortcuts.result("off"))
+            }
+        }
     }
 
     func testUnknownStepFieldPlaysAndBothReloadPathsRestoreTheOriginalPlan() async throws {

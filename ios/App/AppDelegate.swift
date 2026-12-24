@@ -27,6 +27,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         for context in contexts { host?.open(context.url) }
     }
 
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        host?.bridge.setActive(true)
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        host?.bridge.setActive(false)
+    }
+
     func sceneDidEnterBackground(_ scene: UIScene) {
         host?.bridge.setBackgrounded(true)
     }

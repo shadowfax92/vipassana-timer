@@ -3,24 +3,55 @@ import WebKit
 
 /// Owns the app's only web view. Only a bundled page may become its document.
 final class WebViewHost: UIViewController, WKNavigationDelegate {
-    override func loadView() {
-        let webView = WKWebView(frame: .zero, configuration: makeConfiguration())
-        webView.navigationDelegate = self
-        WebPresentation.apply(theme: .unspecified, to: webView)
-        view = webView
-        webView.load(URLRequest(url: BundledWeb.startURL))
+    let bridge: SessionBridge
+
+    init(bridge: SessionBridge) {
+        self.bridge = bridge
+        super.init(nibName: nil, bundle: nil)
     }
 
-    private func makeConfiguration() -> WKWebViewConfiguration {
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func loadView() {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(BundledWeb(), forURLScheme: BundledWeb.scheme)
-        // Install the bridge message handler and document-start script together
-        // here, before WebKit copies the configuration and loads the first page.
-        return configuration
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = self
+        bridge.attach(to: webView)
+        WebPresentation.apply(theme: .unspecified, to: webView)
+        view = webView
+        loadPage()
+    }
+
+    func open(_ url: URL) {
+        bridge.open(url, reload: loadPage)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        loadPage()
+    }
+
+    // Use a fresh request even if the web process died before its first
+    // navigation committed. Neither the bridge nor the player is recreated.
+    private func loadPage() {
+        (view as? WKWebView)?.load(URLRequest(url: BundledWeb.startURL))
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async
         -> WKNavigationActionPolicy {
-        BundledWeb.allowsNavigation(to: navigationAction.request.url) ? .allow : .cancel
+        guard BundledWeb.allowsNavigation(to: navigationAction.request.url),
+              navigationAction.targetFrame?.isMainFrame == true else { return .cancel }
+        do {
+            try await bridge.prepareDocument(in: webView)
+            return .allow
+        } catch {
+            // A document without boot would select the browser audio engine.
+            return .cancel
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        bridge.documentLoaded()
     }
 }

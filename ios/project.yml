@@ -7,10 +7,16 @@ settings:
     SWIFT_VERSION: "5.0"
     SUPPORTS_MACCATALYST: NO
 
+packages:
+  SessionKit:
+    path: Packages/SessionKit
+
 targets:
   DailyVipassana:
     type: application
     platform: iOS
+    dependencies:
+      - package: SessionKit
     configFiles:
       Debug: App.xcconfig
       Release: App.xcconfig
@@ -50,7 +56,10 @@ targets:
   AppTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [AppTests]
+    sources:
+      - AppTests
+      - path: contract
+        type: folder
     dependencies:
       - target: DailyVipassana
     settings:

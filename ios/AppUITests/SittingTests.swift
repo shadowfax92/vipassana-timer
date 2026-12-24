@@ -50,6 +50,38 @@ final class SittingTests: XCTestCase {
         expect(page.staticTexts["Meditation duration"])
     }
 
+    func testBuiltSessionMarksEachPartDoneAcrossAnapana() {
+        launch(seconds: 4)
+        page.switches["Guided"].tap()
+        choice("Guided session", value: "Vipassana").tap()
+        app.buttons["Build your own"].tap()
+        customize("Your session")
+        let parts = ["Silent practice", "Anapana instructions", "Body scan · head to feet"]
+        for label in parts { tap(label) }
+        tap("Done")
+        start()
+
+        expect(page.staticTexts["Opening gong"])
+        for (index, label) in (parts + ["Closing chant"]).enumerated() {
+            // Wait for the heading as well as the outline label. The chant
+            // is outside the outline, so it only appears once.
+            let copies = page.staticTexts.matching(NSPredicate(format: "label == %@", label))
+            expect(copies.element(boundBy: index < parts.count ? 1 : 0))
+
+            // Done rows keep their labels but replace their numbers with
+            // checkmarks. The icons are aria-hidden, so retain a visual check.
+            for (row, part) in parts.enumerated() {
+                if row < index { XCTAssertTrue(page.staticTexts[part].exists, label) }
+                XCTAssertEqual(page.staticTexts[String(row + 1)].exists, row >= index, label)
+            }
+            let outline = XCTAttachment(screenshot: app.screenshot())
+            outline.name = "Outline during " + label
+            outline.lifetime = .keepAlways
+            add(outline)
+        }
+        expect(page.staticTexts["Session complete"])
+    }
+
     func testSkipBothKindsAndEnd() {
         launch()
         start()

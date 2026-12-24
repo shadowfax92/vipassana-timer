@@ -1,0 +1,29 @@
+{
+  "type": "session.start",
+  "plan": {
+    "mode": "guided",
+    "steps": [
+      {
+        "id": "part_1",
+        "label": "Anapana instructions",
+        "type": "audio",
+        "endsInSilentPractice": true,
+        "enabled": true,
+        "audioSrc": "/audio/anapana-instructions-10min.mp3",
+        "durationSeconds": 600
+      },
+      {
+        "label": "Closing chant",
+        "type": "audio",
+        "id": "closing",
+        "enabled": true,
+        "audioSrc": "/audio/outro-fade-in.mp3",
+        "durationSeconds": 92.850794
+      }
+    ],
+    "totalSeconds": 692.850794,
+    "outline": [
+      "part_1"
+    ]
+  }
+}

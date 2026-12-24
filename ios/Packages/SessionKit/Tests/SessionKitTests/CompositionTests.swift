@@ -84,6 +84,51 @@ final class CompositionTests: XCTestCase {
     print("Offline duration=\(duration.seconds), frames=\(mixed.count), gain=\(gains)")
   }
 
+  @MainActor func testAnapanaPlaysThroughItsRecordedSilenceIntoTheNextPart() async throws {
+    let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("../../../../../cloudflare-app/public/audio").standardizedFileURL
+    try XCTSkipUnless(FileManager.default.fileExists(atPath: repo.path), "Repository audio absent")
+    let name = "anapana-instructions-10min.mp3"
+    let asset = AVURLAsset(
+      url: repo.appendingPathComponent(name),
+      options: [AVURLAssetPreferPreciseDurationAndTimingKey: true]
+    )
+    let tracks = try await asset.loadTracks(withMediaType: .audio)
+    let measured = try await XCTUnwrap(tracks.first).load(.timeRange).duration
+    XCTAssertEqual(measured.seconds, 600, accuracy: 0.1)
+
+    // Keep both recordings full length. Seek into the quiet tail once, then
+    // let AVPlayer cross the boundary without a timer, skip or second seek.
+    let av = AVPlayer()
+    let driver = AVPlaybackDriver(player: av)
+    defer { driver.stop() }
+    let scan = "body-scan/scan-first-20min.mp3"
+    let timeline = try await driver.prepare(
+      [recording(name), recording(scan)],
+      resources: SessionResources(audioRoot: repo, rehearsal: .init(spanLimit: 3600, muted: true))
+    )
+    guard av.isMuted else { return XCTFail("Anapana playback must be muted") }
+    let first = try XCTUnwrap(timeline.spans.first)
+    let next = try XCTUnwrap(timeline.spans.last)
+    XCTAssertEqual(first.duration, measured)
+    XCTAssertEqual(next.start, first.end)
+    XCTAssertEqual(timeline.snapshot(at: first.end, seq: 1).stepId, scan)
+    print(
+      "Anapana track=\(measured.seconds), span=\(first.duration.seconds), scan=\(next.start.seconds)"
+    )
+
+    let crossed = expectation(description: "Media advanced into the body scan")
+    driver.onEvent = { event in
+      if case .positionChanged = event, av.currentTime() > next.start {
+        driver.onEvent = nil
+        crossed.fulfill()
+      }
+    }
+    driver.seek(to: first.end - seconds(1))
+    driver.play()
+    await fulfillment(of: [crossed], timeout: 5)
+  }
+
   func testThreeHoursWithRepositorySitting() async throws {
     let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .appendingPathComponent("../../../../../cloudflare-app/public/audio").standardizedFileURL

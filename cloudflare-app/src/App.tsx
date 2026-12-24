@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import './App.css'
 import './host/presentation'
+import { DoNotDisturb } from './host/DoNotDisturb'
 import { setAppearance } from './host/preferences'
 import type { SessionPlan } from './lib/sessionPlan'
 import { outlineProgress } from './lib/sessionPlan'
@@ -58,6 +59,7 @@ function App() {
       <img src="/buddha-study.png" width="42" height="48" alt="" />
       <h1>Daily Vipassana</h1>
       <p>In the tradition of S. N. Goenka</p>
+      <DoNotDisturb inSession={status === 'active' || status === 'preparing'} />
       <button className="icon-button theme-toggle" aria-label={preferences.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
         onClick={() => updatePreferences({ theme: preferences.theme === 'dark' ? 'light' : 'dark' })}>
         <Icon name={preferences.theme === 'dark' ? 'sun' : 'moon'} size={22} />

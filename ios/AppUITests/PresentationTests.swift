@@ -43,6 +43,27 @@ final class PresentationTests: XCTestCase {
     func testLightPresentation() { exercise(theme: "light") }
     func testDarkPresentation() { exercise(theme: "dark") }
 
+    private func checkFocusSheet(theme: String) {
+        // The bell and theme control share the masthead. Verify symmetry
+        // after restoration and exercise the tall sheet without opting in.
+        let bell = control("Do Not Disturb during sessions")
+        let toggle = control("Switch to")
+        XCTAssertTrue(bell.isHittable)
+        XCTAssertEqual(bell.frame.minY, toggle.frame.minY, accuracy: 1)
+        XCTAssertEqual(bell.frame.minX, app.frame.maxX - toggle.frame.maxX, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(bell.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(bell.frame.height, 44)
+        bell.tap()
+        XCTAssertTrue(page.buttons["Close Do Not Disturb"].waitForExistence(timeout: 5))
+        capture(theme + "-focus")
+        page.swipeUp()
+        let done = page.buttons["Done"]
+        XCTAssertTrue(done.isHittable)
+        XCTAssertLessThanOrEqual(done.frame.maxY, app.frame.maxY - 20)
+        capture(theme + "-focus-actions")
+        done.tap()
+    }
+
     private func exercise(theme: String) {
         launch()
         let toggle = control("Switch to")
@@ -58,6 +79,7 @@ final class PresentationTests: XCTestCase {
         app.launch()
         XCTAssertTrue(page.buttons[savedLabel].waitForExistence(timeout: 15))
         capture(theme + "-setup")
+        checkFocusSheet(theme: theme)
 
         control("Audio & gongs Customize").tap()
         let done = page.buttons["Done"]

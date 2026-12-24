@@ -8,6 +8,8 @@ final class SessionBridge: NSObject, WKScriptMessageHandlerWithReply {
     private let player: SessionPlayer
     private let launch: SessionLaunch
     var presentation: WebPresentation { WebPresentation(preferences: launch.preferences) }
+    private let focus: FocusAutomation
+    private var focusNeedsDelivery = false
     private weak var webView: WKWebView?
     private var observation: ObservationToken?
     private var plan: BridgePlan?
@@ -19,14 +21,30 @@ final class SessionBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var loading = false
     private var backgrounded = false
 
-    init(launch: SessionLaunch = SessionLaunch()) {
+    init(launch: SessionLaunch = SessionLaunch(), shortcuts: ShortcutsOpening? = nil) {
+        let rehearsal = launch.resources.rehearsal != nil
+        focus = FocusAutomation(defaults: launch.preferences.defaults, rehearsal: rehearsal,
+                                opener: shortcuts ?? (rehearsal ? nil : SystemShortcuts()))
         player = SessionPlayer(resources: launch.resources)
         self.launch = launch
         super.init()
+        focus.onChange = { [weak self] in
+            self?.focusNeedsDelivery = true
+            self?.deliverFocus()
+        }
         // SessionKit owns the sequence, boundary notifications and 4 Hz clock.
         // Retain the token across reloads, even while there is no receiver.
         observation = player.addObserver { [weak self] snapshot in
-            self?.changed(snapshot)
+            guard let self else { return }
+            self.changed(snapshot)
+            // Only real player transitions drive automation, never a replay to
+            // a new page. Observe completion even while the page is suspended.
+            // Stop owns idle explicitly to distinguish a replacement Start.
+            // SessionKit's first active snapshot is at zero, so all planned
+            // seconds remain. Snapshot timeRemaining covers only one silence.
+            if snapshot.status != .idle {
+                self.focus.sessionChanged(snapshot.status, remaining: self.plan?.totalSeconds ?? 0)
+            }
         }
     }
 
@@ -47,7 +65,8 @@ final class SessionBridge: NSObject, WKScriptMessageHandlerWithReply {
         await preparation?.value
         let snapshot = player.snapshot
         let boot = try BridgeContract.boot(preferences: launch.preferences.value, plan: plan,
-                                           snapshot: snapshot, focus: BridgeFocus())
+                                           snapshot: snapshot, focus: focus.state)
+        focusNeedsDelivery = false
         let data = try JSONSerialization.data(withJSONObject: boot)
         let literal = try JSONEncoder().encode(String(decoding: data, as: UTF8.self))
         let script = "window.__DV_NATIVE__ = JSON.parse(\(String(decoding: literal, as: UTF8.self)));"
@@ -61,13 +80,31 @@ final class SessionBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     func documentLoaded() {
         loading = false
+        deliverFocus()
         // A boundary, pause or even completion can race the module script.
         changed(player.snapshot)
     }
 
     func setBackgrounded(_ value: Bool) {
         backgrounded = value
-        if !value { changed(player.snapshot) }
+        if !value {
+            changed(player.snapshot)
+            deliverFocus()
+        }
+    }
+
+    // A foreground scene can still be inactive (e.g. while unlocking).
+    // Only an active scene may leave the app to open Shortcuts.
+    func setActive(_ active: Bool) {
+        focus.setActive(active)
+    }
+
+    private func deliverFocus() {
+        guard focusNeedsDelivery, !loading, !backgrounded, let webView else { return }
+        focusNeedsDelivery = false
+        webView.callAsyncJavaScript("window.__dvNativeReceive(event); return null",
+                                    arguments: ["event": BridgeContract.focusState(focus.state)],
+                                    in: nil, in: .page, completionHandler: nil)
     }
 
     func userContentController(_ userContentController: WKUserContentController,
@@ -84,6 +121,7 @@ final class SessionBridge: NSObject, WKScriptMessageHandlerWithReply {
         case .start(let next):
             // A Stop can arrive during asynchronous asset loading or even
             // before this task runs. Never start an already cancelled attempt.
+            focus.willStart()
             stop()
             plan = next
             startReply = replyHandler
@@ -93,16 +131,18 @@ final class SessionBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             return
         case .skip: player.skip()
-        case .stop: stop()
+        case .stop:
+            stop()
+            focus.sessionChanged(.idle, remaining: 0)
         case .recover: player.recover()
         case .save(let value): launch.preferences.value = value
         case .appearance(let theme):
             if let webView {
                 presentation.apply(theme: theme, to: webView)
             }
-        case .setFocusEnabled, .testFocus, .openShortcuts:
-            replyHandler(nil, "Focus automation is unavailable.")
-            return
+        case .setFocusEnabled(let enabled): focus.setEnabled(enabled)
+        case .testFocus(let action): focus.test(action)
+        case .openShortcuts: focus.openShortcuts()
         }
         // WebKit maps nil to undefined. The contract promises an explicit null.
         replyHandler(NSNull(), nil)
@@ -154,7 +194,7 @@ final class SessionBridge: NSObject, WKScriptMessageHandlerWithReply {
         switch launch.testCommand(for: url) {
         case .reload: reload()
         case .pause: player.pause()
-        case nil: break
+        case nil: focus.receive(url)
         }
     }
 }

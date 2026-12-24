@@ -6,6 +6,7 @@ import SessionKit
 struct BridgePlan {
     let original: [String: Any]
     let steps: [SessionStep]
+    let totalSeconds: Double
 
     init(_ original: [String: Any]) throws {
         let data = try JSONSerialization.data(withJSONObject: original)
@@ -15,6 +16,7 @@ struct BridgePlan {
         let ids = Set(plan.steps.map(\.id))
         guard plan.outline?.allSatisfy(ids.contains) != false else { throw BridgeError.malformed }
         self.original = original
+        totalSeconds = plan.totalSeconds
         // Never drop an unplayable step and play the rest. SessionKit rejects
         // an empty timeline before audio activation and publishes its usual error.
         self.steps = (try? plan.steps.map { try $0.sessionStep() }) ?? []
@@ -63,7 +65,7 @@ enum BridgeError: Error {
 }
 
 /// WebKit supplies Foundation JSON objects. Validate the entire command before
-/// touching the player or defaults, including for currently disabled Focus requests.
+/// touching the player, Shortcuts or defaults.
 enum BridgeRequest {
     enum Theme: String { case light, dark }
     enum FocusAction: String { case on, off }
@@ -104,11 +106,11 @@ enum BridgeRequest {
     }
 }
 
-/// Wire representation only. Until Focus automation is installed the shell
-/// always boots with the disabled state and rejects all three Focus commands.
-struct BridgeFocus {
+/// Public state is identical at boot and on changes. Callback identifiers and
+/// the authority to turn off Do Not Disturb stay in the app shell.
+struct BridgeFocus: Codable {
     var enabled = false
-    var shortcutName = "Daily Vipassana Focus"
+    var shortcutName: String { FocusShortcut.name }
     var lastOutcome: String?
     var lastError: String?
     var checkedAt: String?

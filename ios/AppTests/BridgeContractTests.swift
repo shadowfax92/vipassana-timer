@@ -62,6 +62,39 @@ final class BridgeContractTests: XCTestCase {
         }
     }
 
+    func testAnapanaMarkerLeavesOneRecordingFollowedByTheFadedChant() async throws {
+        let message = try ContractExamples.read("session.start.anapana")
+        guard case .start(let plan) = try BridgeRequest(message) else { return XCTFail("Expected start") }
+        let steps = try XCTUnwrap(plan.original["steps"] as? [[String: Any]])
+        XCTAssertEqual(steps.first?["endsInSilentPractice"] as? Bool, true)
+        XCTAssertEqual(plan.steps.map(\.kind), [
+            .recording(path: "anapana-instructions-10min.mp3"),
+            .recording(path: "outro-fade-in.mp3")
+        ])
+
+        // Observe progress on both sides of the shortened handoff. A successful
+        // start alone would miss a skipped step or a stall before the chant.
+        let resources = SessionResources(audioRoot: SessionLaunch(environment: [:]).resources.audioRoot,
+                                         rehearsal: Rehearsal(spanLimit: 2, muted: true))
+        let player = SessionPlayer(resources: resources, journal: .off)
+        let ended = expectation(description: "Anapana and closing chant finished")
+        var played: [String] = []
+        let token = player.addObserver { snapshot in
+            if let id = snapshot.stepId, snapshot.progress.current > 0, played.last != id {
+                played.append(id)
+            }
+            if snapshot.status == .complete || snapshot.status == .error { ended.fulfill() }
+        }
+        defer {
+            token.cancel()
+            player.stop()
+        }
+        await player.start(plan.steps)
+        await fulfillment(of: [ended], timeout: 10)
+        XCTAssertEqual(player.snapshot.status, .complete, player.snapshot.errorMessage ?? "")
+        XCTAssertEqual(played, ["part_1", "closing"])
+    }
+
     func testBootAndBothEvents() async throws {
         let player = SessionPlayer(resources: SessionResources(
             audioRoot: SessionLaunch(environment: [:]).resources.audioRoot,

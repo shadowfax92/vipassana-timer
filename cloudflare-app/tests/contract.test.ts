@@ -30,6 +30,10 @@ it('matches every v1 message and the wire form of every real sitting', () => {
     boot: { contract: 1, platform: 'ios', preferences: null, session: null, focus },
     'session.start.custom': start({ ...defaultPreferences(), enableMetta: true }),
     'session.start.build-your-own': start(built),
+    'session.start.anapana': start({
+      ...defaultPreferences(), mode: 'guided', guidedSession: BUILD_YOUR_OWN,
+      enableGong: false, builtSession: [{ kind: 'anapana', minutes: 10 }],
+    }),
     'session.skip': { type: 'session.skip' },
     'session.stop': { type: 'session.stop' },
     'session.recover': { type: 'session.recover' },

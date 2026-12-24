@@ -237,6 +237,38 @@ import XCTest
       started + [.gapBegan(reason: .pause), .gapEnded(reason: .pause), .spanEntered(index: 1)])
   }
 
+  func testNewInterruptionInvalidatesInFlightResumeEvenOnTheSameDriver() async {
+    let h = Harness()
+    let player = h.player()
+    await player.start([recording()])
+    player.pause()
+    h.audio.duringActivation = { [weak h] in h?.audio.receive?(.interruptionBegan) }
+    player.recover()
+    XCTAssertFalse(h.driver.isPlaying)
+    XCTAssertNil(player.snapshot.progress.recovery)
+    h.audio.duringActivation = nil
+    h.audio.receive?(.interruptionEnded(shouldResume: true))
+    XCTAssertEqual(h.driver.playCount, 2)
+    XCTAssertTrue(h.driver.isPlaying)
+    XCTAssertEqual(h.sink.events, started + [.gapBegan(reason: .pause), .gapEnded(reason: .pause)])
+  }
+
+  func testSkipDuringResumeWaitsForActivationAndChargesTimeToNewSilence() async {
+    let h = Harness()
+    let player = h.player()
+    await player.start([recording(), silence(30)])
+    player.pause()
+    h.audio.duringActivation = { [weak player, weak h] in
+      player?.skip()
+      XCTAssertEqual(h?.driver.playCount, 1)
+      h?.clock.tick(4)
+    }
+    player.recover()
+    XCTAssertEqual(h.driver.starts, [.zero, seconds(9.25)])
+    XCTAssertEqual(player.snapshot.timeRemaining, 26)
+    XCTAssertNil(player.snapshot.progress.recovery)
+  }
+
   func testResetRestoresLastKnownPositionEvenWhenTheOldPlayerHasLostIt() async {
     let h = Harness()
     let player = h.player()

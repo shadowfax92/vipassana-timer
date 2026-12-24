@@ -174,6 +174,18 @@ import XCTest
     XCTAssertEqual(player.snapshot.status, .idle)
   }
 
+  func testStopDuringActivationReleasesAudioAndPreventsLatePlayback() async {
+    let h = Harness()
+    let player = h.player()
+    h.audio.duringActivation = { [weak player] in player?.stop() }
+    await player.start([recording()])
+    XCTAssertEqual(player.snapshot.status, .idle)
+    XCTAssertEqual(h.driver.playCount, 0)
+    XCTAssertEqual(h.audio.deactivations, 1)
+    XCTAssertTrue(h.sink.events.isEmpty)
+    XCTAssertNil(h.clock.pulse)
+  }
+
   func testLatePreparationFailureCannotReplaceNewSitting() async {
     let h = Harness()
     let player = h.player()

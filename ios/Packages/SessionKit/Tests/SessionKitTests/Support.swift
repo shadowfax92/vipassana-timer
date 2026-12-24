@@ -65,12 +65,15 @@ func seconds(_ value: TimeInterval) -> CMTime {
   func stop() { receive = nil }
 
   var activationError: Error?
+  var duringActivation: (() -> Void)?
   private(set) var activations = 0
   private(set) var deactivations = 0
 
-  func activate() throws {
-    if let activationError { throw activationError }
+  func activate(_ reply: @escaping ActivationReply) {
+    if let activationError { return reply(.failure(activationError)) }
     activations += 1
+    duringActivation?()
+    reply(.success(()))
   }
 
   func deactivate() { deactivations += 1 }

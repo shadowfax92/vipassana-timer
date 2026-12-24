@@ -79,8 +79,18 @@ import Foundation
       let plan = try await attempt.prepare(steps, resources: resources)
       guard driver === attempt else { return }
       try Task.checkCancellation()
-      try audioSession.activate()
+      // Claim the pending activation so a concurrent Stop queues its release.
+      // A stale reply must neither play nor release a replacement sitting.
       ownsAudio = true
+      let result: Result<Void, Error> = await withCheckedContinuation { continuation in
+        audioSession.activate { continuation.resume(returning: $0) }
+      }
+      guard driver === attempt else { return }
+      if case .failure(let error) = result {
+        ownsAudio = false
+        throw error
+      }
+      try Task.checkCancellation()
       timeline = plan
       observe(attempt)
       subscribe()
@@ -109,8 +119,8 @@ import Foundation
     let span = timeline.spans[index + 1]
     let jump: [SessionEvent] = [.skipped(index: index), .spanEntered(index: index + 1)]
     checkpoint(span.start)
-    if let gap, gap.interrupted || driver == nil || rebuildTask != nil {
-      // A skip during a call or rebuild retargets that same gap. Wait for
+    if let gap, gap.interrupted || gap.activation != nil || driver == nil || rebuildTask != nil {
+      // A skip during a call, activation or rebuild retargets the same gap. Wait for
       // audio to be available before seeking or starting the next step.
       self.gap = PlaybackGap(
         gap.reason, phase: gap.phase, position: span.start, span: span, since: clock.now)
@@ -244,6 +254,9 @@ import Foundation
       driver?.pause()
       if gap != nil {
         gap?.phase = .interrupted
+        // A second interruption can cancel an outstanding Resume. The same
+        // gap stays open, but the previous offer is no longer actionable.
+        if snapshot.progress.recovery != nil { update(at: position, events: []) }
         return
       }
       let events = openGap(.interruption, phase: .interrupted, at: position, in: timeline)
@@ -311,7 +324,7 @@ import Foundation
           update(at: gap.position, events: [])
           return
         }
-      case .offered, .rebuilding: break
+      case .offered, .rebuilding, .activating: break
       }
       if let remaining = gap.remaining(at: now),
         Int(ceil(remaining.seconds)) != snapshot.timeRemaining
@@ -384,22 +397,39 @@ import Foundation
   }
 
   private func resume(events: [SessionEvent] = []) {
-    guard let gap, let timeline else { return }
-    guard let driver else {
+    guard let gap, gap.activation == nil else { return }
+    guard driver != nil else {
       rebuild(events: events)
       return
     }
-    do {
-      if !gap.probing { try audioSession.activate() }
-    } catch {
-      offerRetry(events: events)
+    if gap.probing {
+      continuePlayback()
       return
     }
+    // A second interruption may invalidate this reply without replacing the
+    // driver. A skip keeps the same request but changes its target position.
+    let id = UUID()
+    self.gap?.phase = .activating(id)
+    if !events.isEmpty {
+      update(at: gap.position, events: events)
+      guard self.gap?.activation == id else { return }
+    }
+    audioSession.activate { [weak self] result in
+      guard let self, self.gap?.activation == id else { return }
+      switch result {
+      case .success: self.continuePlayback()
+      case .failure: self.offerRetry()
+      }
+    }
+  }
+
+  private func continuePlayback() {
+    guard let gap, let timeline, let driver else { return }
     // A successful stall probe is already moving. Never rewind its first
     // samples or issue a second play. A rebuilt item starts at zero.
     let position = gap.probing ? driver.position : gap.position
     let target = max(position, gap.target(at: clock.now))
-    var facts = events + closeGap()
+    var facts = closeGap()
     if gap.isSilence, target > position {
       facts.append(.clockAdjusted(from: gap.position.seconds, to: target.seconds))
     }

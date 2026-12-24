@@ -8,6 +8,7 @@ struct PlaybackGap {
     case interrupted
     case probing(since: ContinuousClock.Instant)
     case rebuilding
+    case activating(UUID)
     case offered(SessionSnapshot.Recovery)
   }
 
@@ -42,6 +43,11 @@ struct PlaybackGap {
   var probing: Bool {
     if case .probing = phase { return true }
     return false
+  }
+
+  var activation: UUID? {
+    if case .activating(let id) = phase { return id }
+    return nil
   }
 
   var recovery: SessionSnapshot.Recovery? {

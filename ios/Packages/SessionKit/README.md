@@ -24,6 +24,8 @@ The bridge strips the `/audio/` prefix. Paths are relative to `audioRoot`. Every
 
 The player sends the measured timeline, position, snapshot and ordered events to the Now Playing and journal sinks on the main actor. `SessionUpdate` includes a monotonic instant and a wall date so both consumers see the same point in time. Use a weak player reference for remote commands.
 
+On iOS, a single serial queue orders activation and release of the shared audio session off the main thread. Start waits for activation before playing. Stop detaches the driver immediately and queues release behind any pending activation. Recovery only accepts a reply for the current gap, so a later interruption can cancel a resume even when the driver stays the same.
+
 ## Verification
 
 From this directory run `swift test`. The scripted tests use a manual clock. Audio rendering runs in memory. Real playback tests use a muted rehearsal with short spans. The long composition test reads the repository's recordings when present. These checks do not verify lock or interruption behaviour on a phone.

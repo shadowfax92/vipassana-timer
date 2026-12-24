@@ -11,9 +11,12 @@ enum AudioSessionEvent: Equatable, Sendable {
   case mediaServicesReset
 }
 
+/// Reply once on the main actor, including when Stop overtakes an activation.
+typealias ActivationReply = @MainActor @Sendable (Result<Void, Error>) -> Void
+
 @MainActor protocol AudioSession {
   func start(_ receive: @escaping (AudioSessionEvent) -> Void)
-  func activate() throws
+  func activate(_ reply: @escaping ActivationReply)
   func deactivate()
   func stop()
 }
@@ -84,22 +87,36 @@ final class SystemAudioSession: AudioSession {
     }
   #endif
 
-  func activate() throws {
+  #if os(iOS)
+    // AVAudioSession is process-wide. Serialize its blocking calls off the UI
+    // thread so Stop cannot release the session after a newer Start acquires it.
+    private static let operations = DispatchQueue(
+      label: "app.daily-vipassana.audio-session", qos: .userInitiated)
+  #endif
+
+  func activate(_ reply: @escaping ActivationReply) {
     #if os(iOS)
-      // Media services can lose the category along with the player. Reapply
-      // the non-mixing background playback configuration on every activation.
-      let session = AVAudioSession.sharedInstance()
-      try session.setCategory(.playback)
-      // This is a preference. If unavailable the route-loss handler still
-      // handles the system pause without failing an otherwise playable start.
-      try? session.setPrefersInterruptionOnRouteDisconnect(!continueOnRouteLoss)
-      try session.setActive(true)
+      Self.operations.async { [continueOnRouteLoss] in
+        let result = Result {
+          // A media reset can lose the category along with the player.
+          let session = AVAudioSession.sharedInstance()
+          try session.setCategory(.playback)
+          // The route-loss handler also covers devices ignoring this preference.
+          try? session.setPrefersInterruptionOnRouteDisconnect(!continueOnRouteLoss)
+          try session.setActive(true)
+        }
+        DispatchQueue.main.async { reply(result) }
+      }
+    #else
+      reply(.success(()))
     #endif
   }
 
   func deactivate() {
     #if os(iOS)
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      Self.operations.async {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      }
     #endif
   }
 

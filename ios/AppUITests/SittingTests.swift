@@ -39,6 +39,25 @@ final class SittingTests: XCTestCase {
         page.buttons["Start session"].tap()
     }
 
+    #if DV_BACKGROUND_HOUR
+    /// Leave the app alone from the opening gong through completion. Check
+    /// the exported journal separately for timing, gaps and background events.
+    func testBackgroundHour() async throws {
+        continueAfterFailure = false
+        app.launchEnvironment = ["DV_REHEARSAL_SECONDS": "full", "DV_RESET_PREFERENCES": "1"]
+        app.launch()
+        expect(page.buttons["Start session 60 min"])
+        start()
+        expect(page.staticTexts["Starting Gong"])
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+        try await Task.sleep(for: .seconds(3610))
+        XCTAssertTrue([.runningBackground, .runningBackgroundSuspended].contains(app.state))
+        app.activate()
+        expect(page.staticTexts["Session complete"])
+    }
+    #endif
+
     func testCustomRunsToCompletion() {
         launch(seconds: 3)
         start()

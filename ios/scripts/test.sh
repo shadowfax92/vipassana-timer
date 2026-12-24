@@ -8,6 +8,9 @@ if [[ ! -d DailyVipassana.xcodeproj ]]; then
 fi
 
 name=${DV_SIM:-dv-$(basename "$(dirname "$PWD")")}
+if [[ "${DV_BACKGROUND_HOUR:-}" == 1 && -z "${DV_SIM:-}" ]]; then
+    name="$name-hour"
+fi
 type=com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro
 # Match the complete name, then pass a UDID to Xcode. An ambiguous name
 # must never send a test launch to a different worktree's simulator.
@@ -51,6 +54,16 @@ forward_test_output() {
     done
 }
 
+derived="$PWD/DerivedData"
+if [[ "${DV_BACKGROUND_HOUR:-}" == 1 ]]; then
+    # This opt-in suite occupies its simulator for an hour. Keep its runner
+    # and build products separate from the normal suite in this worktree.
+    derived="$derived/BackgroundHour"
+    set -- -only-testing:AppUITests/SittingTests/testBackgroundHour \
+        'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DV_BACKGROUND_HOUR' \
+        -test-timeouts-enabled NO "$@"
+fi
+
 xcodebuild test -project DailyVipassana.xcodeproj -scheme DailyVipassana \
     -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO \
-    -derivedDataPath "$PWD/DerivedData" CODE_SIGNING_ALLOWED=NO "$@" 2>&1 | forward_test_output
+    -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=NO "$@" 2>&1 | forward_test_output

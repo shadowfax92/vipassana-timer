@@ -37,11 +37,25 @@ build needs no Apple ID.
 
 For muted playback in a Debug simulator build, set the launch environment
 variable `DV_REHEARSAL_SECONDS=3` to cap each step at three seconds (range
-1–30). Rehearsal has separate saved choices. Add `DV_RESET_PREFERENCES=1`
+1–30), or `DV_REHEARSAL_SECONDS=full` to mute without trimming any step.
+Rehearsal has separate saved choices. Add `DV_RESET_PREFERENCES=1`
 to clear them at launch or `DV_EMPTY_AUDIO=1` to simulate missing recordings.
 Only rehearsal accepts `dailyvipassana://test/reload` and
 `dailyvipassana://test/pause`. In UI tests, use
 `XCUIDevice.shared.system.open(url)` to send these to the running app.
+
+To run a real-time background check after bootstrap, reserve a separate
+simulator for just over an hour. Keep the Mac awake for the entire run.
+
+```sh
+DV_SIM=dv-background-hour DV_BACKGROUND_HOUR=1 ios/scripts/test.sh
+```
+
+This opt-in test starts the default 60-minute Custom sitting muted, presses
+Home during the gong and checks for Session complete on return. Use the
+[journal instructions](docs/device-verification.md#install-and-find-the-evidence)
+with the same simulator name. Check the six step entries, background event,
+elapsed time and any gaps. Only a physical phone can verify screen lock.
 
 On newer macOS versions, Xcode 26 can report a `DTServiceHubClient` failure
 and leave the app or UI test runner suspended at launch. On this error the

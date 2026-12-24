@@ -29,12 +29,13 @@ public struct SessionResources: Sendable {
   }
 }
 
-/// For short, silent runs through the real player in UI tests.
+/// UI tests can mute playback independently of shortening the timeline.
+/// A nil limit preserves every real media and silence duration.
 public struct Rehearsal: Sendable {
-  public let spanLimit: TimeInterval
+  public let spanLimit: TimeInterval?
   public let muted: Bool
 
-  public init(spanLimit: TimeInterval, muted: Bool) {
+  public init(spanLimit: TimeInterval?, muted: Bool) {
     self.spanLimit = spanLimit
     self.muted = muted
   }

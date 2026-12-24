@@ -133,6 +133,16 @@ final class BridgeContractTests: XCTestCase {
         }
     }
 
+    #if DEBUG && targetEnvironment(simulator)
+    func testFullLengthRehearsalMutesWithoutTrimmingAnyStep() throws {
+        let launch = SessionLaunch(environment: ["DV_REHEARSAL_SECONDS": "full"])
+        let rehearsal = try XCTUnwrap(launch.resources.rehearsal)
+        XCTAssertTrue(rehearsal.muted)
+        XCTAssertNil(rehearsal.spanLimit)
+        XCTAssertEqual(launch.resources.audioRoot.lastPathComponent, "audio")
+    }
+    #endif
+
     func testNormalLaunchIgnoresTestSettingsAndURLs() {
         for limit in ["", "0", "-1", "nan", "inf", "31"] {
             let launch = SessionLaunch(environment: ["DV_REHEARSAL_SECONDS": limit, "DV_EMPTY_AUDIO": "1"])

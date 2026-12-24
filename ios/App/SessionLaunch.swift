@@ -21,8 +21,9 @@ struct SessionLaunch {
          defaults: UserDefaults = .standard) {
         let bundle = Bundle.main.bundleURL
         #if DEBUG && targetEnvironment(simulator)
-        if let seconds = environment["DV_REHEARSAL_SECONDS"].flatMap(Double.init),
-           (1...30).contains(seconds) {
+        let limit = environment["DV_REHEARSAL_SECONDS"]
+        let seconds = limit.flatMap(Double.init)
+        if limit == "full" || seconds.map({ (1...30).contains($0) }) == true {
             var audioRoot = bundle.appendingPathComponent("audio")
             if environment["DV_EMPTY_AUDIO"] == "1" {
                 // Keep the production file lookup and failure path intact.

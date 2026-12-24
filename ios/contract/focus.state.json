@@ -1,0 +1,10 @@
+{
+  "type": "focus.state",
+  "focus": {
+    "enabled": true,
+    "shortcutName": "Daily Vipassana Focus",
+    "lastOutcome": "on",
+    "lastError": null,
+    "checkedAt": "2026-12-24T12:00:00Z"
+  }
+}

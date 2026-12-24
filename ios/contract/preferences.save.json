@@ -1,0 +1,4 @@
+{
+  "type": "preferences.save",
+  "value": "daily_vipassana_preferences=%7B%22version%22%3A1%2C%22mode%22%3A%22guided%22%2C%22totalMinutes%22%3A60%2C%22enableGong%22%3Atrue%2C%22enableInstructions%22%3Atrue%2C%22enableMetta%22%3Afalse%2C%22customInstructionType%22%3A%22vipassana%22%2C%22introDuration%22%3A%22default%22%2C%22outroDuration%22%3A%22default%22%2C%22guidedSession%22%3A%22build-your-own%22%2C%22builtSession%22%3A%5B%7B%22kind%22%3A%22scan-down%22%2C%22minutes%22%3A20%7D%2C%7B%22kind%22%3A%22silence%22%2C%22minutes%22%3A10%7D%2C%7B%22kind%22%3A%22scan-up%22%2C%22minutes%22%3A20%7D%2C%7B%22kind%22%3A%22anapana%22%2C%22minutes%22%3A10%7D%5D%2C%22enableOpeningPrayer%22%3Atrue%2C%22enableClosingPrayer%22%3Atrue%2C%22theme%22%3A%22dark%22%2C%22hideStartReminder%22%3Afalse%7D; Path=/; Max-Age=31536000; SameSite=Lax"
+}

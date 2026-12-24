@@ -1,3 +1,4 @@
+import { wording } from '../host/wording'
 import type { AudioProgress } from '../types'
 import type { PartState } from '../lib/sessionPlan'
 import { formatCountdown, formatDuration } from '../lib/time'
@@ -43,7 +44,7 @@ export function SessionActive({ label, timeRemaining, progress, showProgressBar,
     </div>
     <div className="session-footer">
       <button className="secondary-button" onClick={onStop}>End session</button>
-      <p className="screen-hint">Keep your screen unlocked and the app open.</p>
+      <p className="screen-hint">{wording.screenHint}</p>
     </div>
   </main>
 }

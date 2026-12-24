@@ -1,0 +1,25 @@
+{
+  "type": "session.start",
+  "plan": {
+    "mode": "guided",
+    "steps": [
+      {
+        "label": "Opening gong",
+        "type": "audio",
+        "id": "gong",
+        "enabled": true,
+        "audioSrc": "/audio/gong.mp3",
+        "durationSeconds": 60.033764
+      },
+      {
+        "id": "sitting",
+        "label": "Guided sitting",
+        "type": "audio",
+        "enabled": true,
+        "audioSrc": "/audio/guided/vipassana-iphone-sitting.mp3",
+        "durationSeconds": 3419.15
+      }
+    ],
+    "totalSeconds": 3479.183764
+  }
+}

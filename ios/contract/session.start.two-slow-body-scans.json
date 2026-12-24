@@ -1,0 +1,63 @@
+{
+  "type": "session.start",
+  "plan": {
+    "mode": "guided",
+    "steps": [
+      {
+        "label": "Opening gong",
+        "type": "audio",
+        "id": "gong",
+        "enabled": true,
+        "audioSrc": "/audio/gong.mp3",
+        "durationSeconds": 60.033764
+      },
+      {
+        "id": "settle",
+        "label": "Settling on the breath",
+        "type": "audio",
+        "enabled": true,
+        "audioSrc": "/audio/body-scan/settle.mp3",
+        "durationSeconds": 120
+      },
+      {
+        "id": "scan_1",
+        "label": "Body scan 1 of 2",
+        "type": "audio",
+        "enabled": true,
+        "audioSrc": "/audio/body-scan/scan-first-20min.mp3",
+        "durationSeconds": 1200
+      },
+      {
+        "id": "silence_1",
+        "label": "Silent practice",
+        "type": "timer",
+        "enabled": true,
+        "durationSeconds": 420
+      },
+      {
+        "id": "scan_2",
+        "label": "Body scan 2 of 2",
+        "type": "audio",
+        "enabled": true,
+        "audioSrc": "/audio/body-scan/scan-again-20min.mp3",
+        "durationSeconds": 1200
+      },
+      {
+        "id": "silence_2",
+        "label": "Silent practice",
+        "type": "timer",
+        "enabled": true,
+        "durationSeconds": 507.11544200000026
+      },
+      {
+        "label": "Closing chant",
+        "type": "audio",
+        "id": "closing",
+        "enabled": true,
+        "audioSrc": "/audio/outro-fade-in.mp3",
+        "durationSeconds": 92.850794
+      }
+    ],
+    "totalSeconds": 3600
+  }
+}

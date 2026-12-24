@@ -1,0 +1,16 @@
+{
+  "type": "session.state",
+  "snapshot": {
+    "seq": 42,
+    "status": "active",
+    "stepIndex": 3,
+    "stepId": "part_2",
+    "timeRemaining": 489,
+    "progress": {
+      "current": 0,
+      "duration": 0,
+      "recovery": null
+    },
+    "errorMessage": null
+  }
+}

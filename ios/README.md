@@ -40,6 +40,29 @@ and leave the app or UI test runner suspended at launch. On this error the
 script resumes only those stopped processes in the selected simulator and
 logs each recovery. Check the final XCTest result for success or failure.
 
+## Continuous integration
+
+On every pull request and push to `main`, [CI](../.github/workflows/ci.yml)
+runs lint, Vitest (including the recording list check) and the web build on
+Linux. On macOS it tests SessionKit, bundles the web app and builds the
+unsigned app for a generic simulator. CI boots no simulator. Playwright,
+app and UI tests, and all checks on a physical iPhone stay local.
+
+To repeat both jobs on a Mac, select Xcode 26 (CI uses 26.6) and Node.js 22
+(22.12 or newer). Run these commands from the repository root.
+
+```sh
+(cd cloudflare-app && npm ci && npm run lint && npm test && npm run build)
+
+xcodebuild -version
+command -v xcodegen || brew install xcodegen
+(cd ios/Packages/SessionKit && swift test)
+ios/scripts/bootstrap.sh
+xcodebuild build -project ios/DailyVipassana.xcodeproj -scheme DailyVipassana \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedData \
+  CODE_SIGNING_ALLOWED=NO
+```
+
 ## Work in Xcode
 
 Run `open ios/DailyVipassana.xcodeproj`, select the **DailyVipassana** scheme

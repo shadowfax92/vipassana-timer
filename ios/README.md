@@ -1,8 +1,8 @@
 # Daily Vipassana for iPhone
 
-The app opens the same React setup screen as the website, offline. This first
-version has no native session player or preferences bridge yet. Use it to check
-the setup UI. Playback, screen lock and Do Not Disturb are still unverified.
+The app runs the website's React UI offline. SessionKit plays the sitting
+natively and the app saves setup choices in UserDefaults. A page reload
+restores the running sitting. Quitting the app ends it.
 **Nothing here has been run on a physical device.**
 
 ## Build and test
@@ -30,10 +30,18 @@ the session planner.
 
 The test script creates or reuses an iPhone 17 Pro simulator named
 `dv-<worktree folder>`. Use a distinct name per worktree, for example
-`DV_SIM=dv-ios-setup ios/scripts/test.sh`. It runs the app unit tests and a
-silent UI test that checks the heading and Start session button. Open the
+`DV_SIM=dv-ios-setup ios/scripts/test.sh`. It runs the app unit tests and
+silent UI tests through session completion, recovery and relaunch. Open the
 printed `.xcresult` in Xcode to see the attached setup screenshot. The simulator
 build needs no Apple ID.
+
+For muted playback in a Debug simulator build, set the launch environment
+variable `DV_REHEARSAL_SECONDS=3` to cap each step at three seconds (range
+1–30). Rehearsal has separate saved choices. Add `DV_RESET_PREFERENCES=1`
+to clear them at launch or `DV_EMPTY_AUDIO=1` to simulate missing recordings.
+Only rehearsal accepts `dailyvipassana://test/reload` and
+`dailyvipassana://test/pause`. In UI tests, use
+`XCUIDevice.shared.system.open(url)` to send these to the running app.
 
 On newer macOS versions, Xcode 26 can report a `DTServiceHubClient` failure
 and leave the app or UI test runner suspended at launch. On this error the

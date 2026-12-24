@@ -4,6 +4,8 @@ A simple web app to recreate the Vipassana meditation experience at home — wit
 
 **Live app:** [daily-vipassana.app](https://daily-vipassana.app)
 
+The [iPhone app](ios/README.md) bundles the same setup screen for offline use.
+
 ## What is this?
 
 After attending a 10-day Vipassana course, I wanted a way to maintain the same feeling of meditating at a center — the opening chants to settle in, the silent meditation, and the closing chants. This app recreates that flow.

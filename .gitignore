@@ -27,6 +27,13 @@ sample/*.m4a
 dist/
 build/
 
+# XcodeGen, bundled resources, simulator builds and personal signing settings
+/ios/*.xcodeproj/
+/ios/Generated/
+/ios/DerivedData/
+/ios/Local.xcconfig
+/ios/*.xcresult/
+
 # Environment
 .env
 .env.local

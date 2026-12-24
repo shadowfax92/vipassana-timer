@@ -1,0 +1,75 @@
+# Daily Vipassana for iPhone
+
+The app opens the same React setup screen as the website, offline. This first
+version has no native session player or preferences bridge yet. Use it to check
+the setup UI. Playback, screen lock and Do Not Disturb are still unverified.
+**Nothing here has been run on a physical device.**
+
+## Build and test
+
+Use a Mac with Xcode 26 or newer, an iOS Simulator runtime supporting iPhone
+17 Pro, XcodeGen, Node.js 22.12 or newer and npm. Open Xcode once to finish
+installation. In Xcode Settings, check Locations for the selected command line
+tools and Components for the simulator runtime. Homebrew users can install the
+remaining tools with `brew install node xcodegen`.
+
+From the repository root, run
+
+```sh
+ios/scripts/bootstrap.sh
+ios/scripts/test.sh
+```
+
+Bootstrap installs the locked web dependencies (the first run needs network
+access), builds the page into `ios/Generated/web`, copies only the recordings in
+[`native-audio.json`](../cloudflare-app/native-audio.json) into
+`ios/Generated/audio`, prepares the icon and generates the project. The app
+loads `app://daily-vipassana/index.html` directly from its bundle. It needs no
+server. Run `npm test` in `cloudflare-app` to check the recording list against
+the session planner.
+
+The test script creates or reuses an iPhone 17 Pro simulator named
+`dv-<worktree folder>`. Use a distinct name per worktree, for example
+`DV_SIM=dv-ios-setup ios/scripts/test.sh`. It runs the app unit tests and a
+silent UI test that checks the heading and Start session button. Open the
+printed `.xcresult` in Xcode to see the attached setup screenshot. The simulator
+build needs no Apple ID.
+
+On newer macOS versions, Xcode 26 can report a `DTServiceHubClient` failure
+and leave the app or UI test runner suspended at launch. On this error the
+script resumes only those stopped processes in the selected simulator and
+logs each recovery. Check the final XCTest result for success or failure.
+
+## Work in Xcode
+
+Run `open ios/DailyVipassana.xcodeproj`, select the **DailyVipassana** scheme
+and your simulator, then press ⌘R. The minimum deployment target is iOS 17.
+Rerun bootstrap after web or audio changes and when adding or removing source
+files. Edit `ios/project.yml` for project changes. XcodeGen replaces edits to
+the generated project.
+
+## Install on your own iPhone
+
+1. Check [Xcode device support](https://developer.apple.com/xcode/system-requirements/).
+   If your phone runs a newer iOS than your Xcode supports, install a newer
+   Xcode first.
+2. Sign in with your own Apple ID under Xcode Settings → Accounts. Select
+   your Personal Team for free development or your own developer team.
+3. Create `ios/Local.xcconfig` alongside `App.xcconfig`. Replace the example
+   values with your team identifier and a unique bundle identifier. Xcode
+   reads this ignored file for both Debug and Release builds.
+
+   ```xcconfig
+   DEVELOPMENT_TEAM = YOUR_TEAM_ID
+   PRODUCT_BUNDLE_IDENTIFIER = com.yourname.dailyvipassana
+   ```
+
+4. Connect and trust your iPhone, enable Developer Mode if prompted, and
+   choose it as the run destination. Check that Signing & Capabilities shows
+   automatic signing and your team, then press ⌘R. Follow any device prompts
+   to trust your developer profile.
+
+A free Apple ID install lasts **7 days**. Build and install again when the
+[Personal Team provisioning profile expires](https://developer.apple.com/help/account/basics/about-your-developer-account/).
+Keep signing settings local. Simulator results cannot establish whether a
+session continues when a real phone locks.

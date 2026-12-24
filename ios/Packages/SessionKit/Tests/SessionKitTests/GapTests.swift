@@ -196,6 +196,99 @@ import XCTest
     }
   }
 
+  func testEndHintSurvivesDeniedForegroundActivationAndKeepsTheDeadline() async {
+    for hintDuringActivation in [false, true] {
+      let h = Harness()
+      let player = h.player()
+      await player.start([silence(1200), recording()])
+      h.driver.tick(240)
+      h.audio.receive?(.interruptionBegan)
+      h.clock.tick(60)
+      h.audio.activationError = PlanError.invalidPlan
+      if hintDuringActivation {
+        h.audio.duringActivation = { [weak h] in
+          h?.audio.duringActivation = nil
+          h?.audio.receive?(.interruptionEnded(shouldResume: true))
+        }
+      }
+      h.device.receive?(.becameActive)
+      if !hintDuringActivation { XCTAssertEqual(player.snapshot.progress.recovery, .retry) }
+      XCTAssertFalse(h.driver.isPlaying)
+      h.clock.tick(120)
+      h.audio.activationError = nil
+      if !hintDuringActivation {
+        h.audio.receive?(.interruptionEnded(shouldResume: true))
+        h.audio.receive?(.interruptionEnded(shouldResume: true))
+      }
+      await awaitRebuild(player)
+      XCTAssertEqual(h.replacement.starts, [seconds(420)])
+      XCTAssertEqual(player.snapshot.timeRemaining, 780)
+      XCTAssertNil(player.snapshot.progress.recovery)
+      XCTAssertEqual(
+        h.sink.events,
+        started + [
+          .gapBegan(reason: .interruption), .appForegrounded, .gapEnded(reason: .interruption),
+          .clockAdjusted(from: 240, to: 420),
+        ])
+    }
+  }
+
+  func testFailedHintIsSpentAndLateHintsCannotRestartAStoppedOrReplacedSitting() async {
+    let h = Harness()
+    let player = h.player()
+    await player.start([silence(90), recording()])
+    let previous = h.audio.receive
+    h.audio.receive?(.interruptionBegan)
+    h.audio.activationError = PlanError.invalidPlan
+    h.device.receive?(.becameActive)
+    previous?(.interruptionEnded(shouldResume: true))
+    await awaitRebuild(player)
+    XCTAssertEqual(player.snapshot.progress.recovery, .retry)
+    XCTAssertTrue(h.replacement.stopped)
+    h.audio.activationError = nil
+    previous?(.interruptionEnded(shouldResume: true))
+    XCTAssertEqual(player.snapshot.progress.recovery, .retry)
+    player.stop()
+    previous?(.interruptionEnded(shouldResume: true))
+    XCTAssertEqual(player.snapshot.status, .idle)
+    await player.start([recording()])
+    player.pause()
+    previous?(.interruptionEnded(shouldResume: true))
+    XCTAssertEqual(h.retry.starts, [.zero])
+    XCTAssertFalse(h.retry.isPlaying)
+    XCTAssertEqual(player.snapshot.progress.recovery, .resume)
+  }
+
+  func testHintDuringRebuildWaitsForPreparationAndRetriesOnlyOnFailure() async {
+    for fails in [false, true] {
+      let h = Harness()
+      let player = h.player()
+      await player.start([silence(60), recording()])
+      h.driver.tick(10)
+      h.audio.receive?(.interruptionBegan)
+      h.audio.receive?(.mediaServicesReset)
+      let resumed = expectation(description: "The closing recording started")
+      let token = player.addObserver { if $0.stepIndex == 1 { resumed.fulfill() } }
+      h.replacement.preparing = { [weak h] in
+        guard let h else { return }
+        h.clock.advance(90)
+        h.audio.receive?(.interruptionEnded(shouldResume: true))
+        h.audio.receive?(.interruptionEnded(shouldResume: true))
+        XCTAssertEqual(h.audio.activations, 1)
+        XCTAssertFalse(h.replacement.isPlaying)
+        if fails { h.replacement.durations = [:] }
+      }
+      h.device.receive?(.becameActive)
+      await fulfillment(of: [resumed], timeout: 2)
+      token.cancel()
+      XCTAssertEqual(h.replacement.starts, fails ? [] : [seconds(60)])
+      XCTAssertEqual(h.retry.starts, fails ? [seconds(60)] : [])
+      XCTAssertEqual(h.audio.activations, 2)
+      XCTAssertNil(player.snapshot.progress.recovery)
+      XCTAssertEqual(player.snapshot.progress.current, 0)
+    }
+  }
+
   func testRouteLossContinuesAndOnlyRestartsASystemPause() async {
     let h = Harness()
     let player = h.player()

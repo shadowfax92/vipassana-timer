@@ -4,6 +4,15 @@ import Foundation
 /// A single stopped interval has one journal reason, even across repeated
 /// attempts to recover. Only a silent span can spend time while stopped.
 struct PlaybackGap {
+  // Foreground recovery may be denied while the call is still in progress.
+  // Keep the end notification independent of the current player operation.
+  enum Interruption {
+    case awaitingEnd
+    // A positive hint overtook an attempt. Let it finish before spending
+    // the hint on a single additional attempt if that one fails.
+    case resumeOnFailure
+  }
+
   enum Phase {
     case interrupted
     // A fallback button can coexist with a pending system resume hint.
@@ -20,6 +29,7 @@ struct PlaybackGap {
   private let deadline: ContinuousClock.Instant?
   private let end: CMTime
   var phase: Phase
+  var interruption: Interruption?
 
   init(
     _ reason: GapReason, phase: Phase, position: CMTime, span: Timeline.Span,
@@ -27,6 +37,7 @@ struct PlaybackGap {
   ) {
     self.reason = reason
     self.phase = phase
+    if case .interrupted = phase { interruption = .awaitingEnd }
     self.position = position
     end = span.end
     if case .silence = span.step.kind {
@@ -37,6 +48,13 @@ struct PlaybackGap {
   }
 
   var isSilence: Bool { deadline != nil }
+
+  var recovering: Bool {
+    switch phase {
+    case .activating, .rebuilding: return true
+    default: return false
+    }
+  }
 
   var interrupted: Bool {
     switch phase {

@@ -273,6 +273,7 @@ import Foundation
       if rebuildTask != nil { discardDriver() }
       driver?.pause()
       if gap != nil {
+        gap?.interruption = .awaitingEnd
         gap?.phase = .interrupted
         // A second interruption can cancel an outstanding Resume. The same
         // gap stays open, but the previous offer is no longer actionable.
@@ -282,7 +283,14 @@ import Foundation
       let events = openGap(.interruption, phase: .interrupted, at: position, in: timeline)
       update(at: position, events: events)
     case .interruptionEnded(let shouldResume):
-      guard let gap, gap.interrupted else { return }
+      guard let gap, gap.interruption == .awaitingEnd else { return }
+      // The activation or rebuild may already be sufficient. Never start a
+      // second driver or activate one whose timeline is still being prepared.
+      if gap.recovering {
+        self.gap?.interruption = shouldResume ? .resumeOnFailure : nil
+        return
+      }
+      self.gap?.interruption = nil
       if shouldResume {
         resume()
       } else if !gap.isSilence {
@@ -383,6 +391,11 @@ import Foundation
 
   private func offerRetry(events: [SessionEvent] = []) {
     guard let gap else { return }
+    if gap.interruption == .resumeOnFailure {
+      self.gap?.interruption = nil
+      rebuild(events: events)
+      return
+    }
     discardDriver()
     self.gap?.phase = .offered(.retry)
     update(at: gap.position, events: events)

@@ -70,9 +70,10 @@ func seconds(_ value: TimeInterval) -> CMTime {
   private(set) var deactivations = 0
 
   func activate(_ reply: @escaping ActivationReply) {
+    // A notification can overtake either a successful or a rejected reply.
+    duringActivation?()
     if let activationError { return reply(.failure(activationError)) }
     activations += 1
-    duringActivation?()
     reply(.success(()))
   }
 

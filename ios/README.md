@@ -5,6 +5,15 @@ natively and the app saves setup choices in UserDefaults. A page reload
 restores the running sitting. Quitting the app ends it.
 **Nothing here has been run on a physical device.**
 
+Before you start, check the volume. **If headphones disconnect, audio may
+continue on the phone speaker**, including the closing chant. The player
+tries to keep the session going on the new output.
+
+The bell offers [optional Do Not Disturb](docs/do-not-disturb.md). It starts
+off and needs a Shortcut you create. An existing Focus stays in place.
+See [the iPhone checklist](docs/device-verification.md) for lock, interruption,
+audio routing and Focus checks and how to read the on-device journal.
+
 ## Build and test
 
 Use a Mac with Xcode 26 or newer, an iOS Simulator runtime supporting iPhone

@@ -37,6 +37,7 @@ test('native starts once, waits for the reply, and updates the sitting only from
   await start(page)
   const reminder = page.getByRole('dialog')
   await expect(reminder).toContainText('Check your volume')
+  await expect(reminder).toContainText('If headphones disconnect, audio may play on the speaker.')
   await expect(reminder).toContainText('You can lock your screen')
   await expect(reminder).toContainText('Don’t swipe the app away')
   await reminder.getByRole('button', { name: 'Start session', exact: true }).click()

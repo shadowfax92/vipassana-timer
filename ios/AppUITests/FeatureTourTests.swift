@@ -179,7 +179,7 @@ final class FeatureTourTests: XCTestCase {
 
     private func confirmReminder() {
         expect(page.staticTexts["Before you start"])
-        expect(page.staticTexts["Check your volume. You can lock your screen. Don’t swipe the app away or your session will end."])
+        expect(page.staticTexts["Check your volume. If headphones disconnect, audio may play on the speaker. You can lock your screen. Don’t swipe the app away or your session will end."])
         page.staticTexts["Don’t show this again"].tap()
         page.buttons["Start session"].tap()
     }

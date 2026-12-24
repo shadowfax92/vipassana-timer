@@ -61,6 +61,13 @@ describe('browser preferences', () => {
     expect(result.ok && result.plan.steps.map(step => step.id)).toEqual(['gong', 'part_1', 'part_2', 'part_3', 'part_4', 'closing'])
     expect(result.ok && formatCountdown(result.plan.totalSeconds)).toBe('57:33')
   })
+  it('saves and reads back Anapana parts, and drops any other length', () => {
+    const anapana = { kind: 'anapana' as const, minutes: 10 as const }
+    const builtSession = [anapana, { kind: 'silence' as const, minutes: 10 }, anapana]
+    expect(readPreferences(preferencesCookie({ ...defaultPreferences(), builtSession }, true)).builtSession).toEqual(builtSession)
+    expect(withParts([{ kind: 'anapana' }, { kind: 'anapana', minutes: '10' }, { kind: 'anapana', minutes: 20 },
+      { kind: 'anapana', minutes: null }, { kind: 'scan-up' }, anapana])).toEqual([{ kind: 'scan-up', minutes: 20 }, anapana])
+  })
   it('keeps at most 12 parts', () => {
     const parts = Array.from({ length: 14 }, (_, index) => ({ kind: 'silence', minutes: index + 1 }))
     expect(withParts([{ kind: 'bogus' }, ...parts])).toEqual(parts.slice(0, 12))

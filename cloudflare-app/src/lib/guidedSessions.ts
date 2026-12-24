@@ -26,10 +26,15 @@ export type GuidedSession = RecordedSession | BuiltSession
 
 export const SCAN_MINUTES = [10, 20] as const
 export type ScanMinutes = typeof SCAN_MINUTES[number]
-export type SessionPart = { kind: 'silence'; minutes: number } | { kind: 'scan-down' | 'scan-up'; minutes: ScanMinutes }
+/** Anapana has one length. It is still saved with the part, so a second length can be added without a rule for older cookies. */
+export const ANAPANA_MINUTES = 10
+export type ScanKind = 'scan-down' | 'scan-up'
+export type SessionPart = { kind: 'silence'; minutes: number } | { kind: 'anapana'; minutes: typeof ANAPANA_MINUTES }
+  | { kind: ScanKind; minutes: ScanMinutes }
 export type PartKind = SessionPart['kind']
 export const PART_LABELS: Record<PartKind, string> = {
-  silence: 'Silent practice', 'scan-down': 'Body scan · head to feet', 'scan-up': 'Body scan · feet to head',
+  silence: 'Silent practice', anapana: 'Anapana instructions',
+  'scan-down': 'Body scan · head to feet', 'scan-up': 'Body scan · feet to head',
 }
 export const MAX_PARTS = 12
 
@@ -112,9 +117,10 @@ export interface ResolvedPart {
   label: string
   seconds: number
   recording?: Recording
+  /** Carried onto the part's step; see PhaseDefinition. */
+  endsInSilentPractice?: boolean
 }
 
-type ScanKind = Exclude<PartKind, 'silence'>
 const SCAN_RECORDINGS: Record<ScanKind, Record<ScanMinutes, Record<'first' | 'again', Recording>>> = {
   'scan-down': {
     10: { first: audioCatalog.bodyScanDownFirst10, again: audioCatalog.bodyScanDownAgain10 },
@@ -132,6 +138,11 @@ export function resolveParts(parts: readonly SessionPart[]): ResolvedPart[] {
   return parts.map(part => {
     const label = PART_LABELS[part.kind]
     if (part.kind === 'silence') return { label, seconds: part.minutes * 60 }
+    if (part.kind === 'anapana') {
+      // Seven minutes of voice, then recorded silence to 10:00. One recording keeps this part one step in the player.
+      const recording = audioCatalog.anapanaInstructions10
+      return { label, seconds: recording.durationSeconds, recording, endsInSilentPractice: true }
+    }
     const recording = SCAN_RECORDINGS[part.kind][part.minutes][scannedDown ? 'again' : 'first']
     if (part.kind === 'scan-down') scannedDown = true
     return { label, seconds: recording.durationSeconds, recording }
@@ -153,8 +164,9 @@ export function builtSessionFlow(parts: readonly SessionPart[],
   return [
     openingGong,
     ...enableOpeningPrayer ? [openingPrayer] : [],
-    ...resolveParts(parts).map(({ label, seconds, recording }, index) => recording
-      ? recordingStep(partStepId(index), label, recording) : silenceStep(partStepId(index), () => seconds)),
+    ...resolveParts(parts).map(({ label, seconds, recording, endsInSilentPractice }, index) => recording
+      ? { ...recordingStep(partStepId(index), label, recording), endsInSilentPractice }
+      : silenceStep(partStepId(index), () => seconds)),
     ...enableClosingPrayer ? [closingPrayer] : [],
     closingChant,
   ]

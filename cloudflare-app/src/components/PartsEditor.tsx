@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
-import { MAX_PARTS, PART_LABELS, SCAN_MINUTES } from '../lib/guidedSessions'
+import { ANAPANA_MINUTES, MAX_PARTS, PART_LABELS, SCAN_MINUTES } from '../lib/guidedSessions'
 import type { PartKind, ScanMinutes, SessionPart } from '../lib/guidedSessions'
 import type { Preferences } from '../lib/preferences'
 import { buildSessionPlan } from '../lib/sessionPlan'
@@ -12,9 +12,15 @@ import { MinutesDialog } from './MinutesDialog'
 const QUICK_MINUTES = [5, 10, 15, 20]
 const NEW_SILENCE_MINUTES = 10
 const NEW_SCAN_MINUTES: ScanMinutes = 20
-const ADDABLE: readonly PartKind[] = ['silence', 'scan-down', 'scan-up']
+const ADDABLE: readonly PartKind[] = ['silence', 'anapana', 'scan-down', 'scan-up']
 const EDGE = 48
 const MAX_STEP = 16
+
+function newPart(kind: PartKind): SessionPart {
+  if (kind === 'silence') return { kind, minutes: NEW_SILENCE_MINUTES }
+  if (kind === 'anapana') return { kind, minutes: ANAPANA_MINUTES }
+  return { kind, minutes: NEW_SCAN_MINUTES }
+}
 
 interface Row { key: number; part: SessionPart }
 interface Drag {
@@ -113,7 +119,9 @@ export function PartsEditor({ preferences, onChange, onClose }: {
               setRows(previous => previous.filter(other => other.key !== key))
             }}><Icon name="circle-minus" size={22} /></button>
             <span className="part-label">{label}</span>
-            {part.kind === 'silence'
+            {part.kind === 'anapana'
+              ? <span className="part-minutes">{part.minutes} min</span>
+              : part.kind === 'silence'
               ? <div className="plain-select select-wrap part-minutes">
                 <select aria-label={`Minutes of ${label}, part ${index + 1}`} value={part.minutes} onChange={event => {
                   if (event.target.value === 'other') setOtherFor({ key, minutes: part.minutes })
@@ -152,8 +160,7 @@ export function PartsEditor({ preferences, onChange, onClose }: {
         {ADDABLE.map((kind, index) => <button key={kind} ref={index === 0 ? firstAdd : undefined} className="add-part"
           disabled={rows.length >= MAX_PARTS} onClick={() => {
             if (rows.length + 1 === MAX_PARTS) pendingFocus.current = () => done.current
-            setRows(previous => [...previous,
-              { key: nextKey.current++, part: kind === 'silence' ? { kind, minutes: NEW_SILENCE_MINUTES } : { kind, minutes: NEW_SCAN_MINUTES } }])
+            setRows(previous => [...previous, { key: nextKey.current++, part: newPart(kind) }])
           }}>
           <Icon name="plus" size={16} />{PART_LABELS[kind]}
         </button>)}
